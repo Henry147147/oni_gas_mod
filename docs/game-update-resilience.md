@@ -922,3 +922,19 @@ No newer game build is available, so the controls use the 744825 installation:
   744826 (synthetic). A newer recorded build or a changed catalogue is refused.
 - Refusals: platform, duplicate copy and gameplay-pack decisions come from
   pure functions with unit controls, because that content is not installed.
+
+## Build 766087 (2026-12-03)
+
+Steam BuildID 27104481 adds ten priority hotkeys. The adapter must compile against
+this build because the overlays and settings button use the game's `Action.NumActions`
+sentinel, which moved from 282 to 292. Earlier builds retain their own adapters.
+
+Rocket debris packing now stops when a pickup takes the entire stack. The game's
+rounding sequence still occurs once, before packing, so the fluid mass patch applies.
+The launch pad can return null on failed placement, which the scenario already handles.
+Equipping a suit also clears its entombed flag. The five pipe scheduling methods have
+the same canonical signature on both platforms. Element definitions match 764961.
+
+Linux retains the same simulator file. On Windows the revision-masked image equals
+764961 and the only changed PDB contribution is the revision accessor. The new
+profile and both managed scheduling signatures are registered explicitly.

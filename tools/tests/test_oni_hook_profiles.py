@@ -235,7 +235,7 @@ class RevisionMaskedIdentityTests(unittest.TestCase):
         (764961) the signature; a byte changed elsewhere is refused."""
         value = json.loads(profiles.PROFILE.read_text())
         images = {}
-        for build, folder in ((763796, "OxygenNotIncluded-763796"), (764025, "OxygenNotIncluded-764025"), (764961, "OxygenNotIncluded")):
+        for build, folder in ((763796, "OxygenNotIncluded-763796"), (764025, "OxygenNotIncluded-764025"), (764961, "OxygenNotIncluded-764961"), (766087, "OxygenNotIncluded")):
             path = Path("/mnt/data/share/oni") / folder / "OxygenNotIncluded_Data/Plugins/x86_64/SimDLL.dll"
             if path.is_file():
                 images[build] = path.read_bytes()
@@ -295,6 +295,7 @@ class NormalisedIdentityTests(unittest.TestCase):
 GAMES = {"windows-x64": [Path("/mnt/data/share/oni/OxygenNotIncluded-744825/OxygenNotIncluded_Data/Plugins/x86_64/SimDLL.dll"),
                          Path("/mnt/data/share/oni/OxygenNotIncluded-763796/OxygenNotIncluded_Data/Plugins/x86_64/SimDLL.dll"),
                          Path("/mnt/data/share/oni/OxygenNotIncluded-764025/OxygenNotIncluded_Data/Plugins/x86_64/SimDLL.dll"),
+                         Path("/mnt/data/share/oni/OxygenNotIncluded-764961/OxygenNotIncluded_Data/Plugins/x86_64/SimDLL.dll"),
                          Path("/mnt/data/share/oni/OxygenNotIncluded/OxygenNotIncluded_Data/Plugins/x86_64/SimDLL.dll")],
          "linux-x64": [Path("/mnt/data/share/oni/OxygenNotIncluded-linux-744825/OxygenNotIncluded_Data/Plugins/libSimDLL.so")]}
 

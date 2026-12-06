@@ -218,10 +218,14 @@ namespace MixedAtmospheres.Oni
         // 764025 kept 763796's raw IL, so it needs no signature of its own.
         internal const string ExpectedSchedulingSignature764961="B9CA816F01471B669B660CD0274D6BEEBBBCD079E728D5C0EADDEA28690CC43F";
         internal const string ExpectedWindowsSchedulingSignature764961="DEB759C7852FBC5B23EFEB566353072F16BD02F068CBFB87F8E144B5AEE91CCE";
+        // 766087 retains the verified canonical scheduling bodies on both platforms.
+        internal const string ExpectedSchedulingSignature766087="5E37081FC81B478854D33C67D88F123D2B4C4403621019F1F36A6C9445AA3412";
+        internal const string ExpectedWindowsSchedulingSignature766087="B83860913B2B758160182568DD0E65725391E1C2C24842664EBB97FEE6EC6808";
         internal static bool IsSupportedSchedulingSignature(string signature)=>
             signature==ExpectedSchedulingSignature||signature==ExpectedWindowsSchedulingSignature||
             signature==ExpectedSchedulingSignature763796||signature==ExpectedWindowsSchedulingSignature763796||
-            signature==ExpectedSchedulingSignature764961||signature==ExpectedWindowsSchedulingSignature764961;
+            signature==ExpectedSchedulingSignature764961||signature==ExpectedWindowsSchedulingSignature764961||
+            signature==ExpectedSchedulingSignature766087||signature==ExpectedWindowsSchedulingSignature766087;
         // A game newer than the contract's build, accepted because nothing the
         // mod uses changed apart from the build number (GameBuildCheck.Tolerated,
         // docs/game-update-resilience.md#tolerated-newer-builds), has moved
