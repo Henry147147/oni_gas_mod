@@ -13,6 +13,9 @@ See the [solver guide](native/MAC_SOLVER.md), [production kernel](native/MAC_KER
 and [physics gates](native/MAC_GATES.md) for solver work. For gameplay coverage,
 see [implementation status](docs/implementation-status.md).
 
+The 1.15.1 Workshop release supports ONI through build 766087. See the
+[release verification](docs/game-update-resilience.md#1151-release-verification).
+
 ## Project rules
 
 - Work on `main` only. Commit with explicit pathspecs and end each commit message

@@ -31,15 +31,15 @@ native boundary is in [the interop contract](../docs/interop-contract.md).
 | Windows Steam install | `D:\SteamLibrary\steamapps\common\OxygenNotIncluded` (Windows machine) | Windows builds and Unity runs |
 | Copy of the Windows install | `/mnt/data/share/oni/OxygenNotIncluded` | Inspecting Windows files from Linux; the Windows player under Proton |
 | Copy of the Linux install | `/mnt/data/share/oni/OxygenNotIncluded-linux` | Linux builds; `oni_headless.py` default |
-| Copies of the previous builds (744825, 763796, 764025) | `/mnt/data/share/oni/OxygenNotIncluded-744825`, `…-linux-744825`, `…-763796`, `…-linux-763796`, `…-764025`, `…-linux-764025` | Reference for the profile tests and for comparing builds |
+| Copies of the previous builds (744825, 763796, 764025, 764961) | `/mnt/data/share/oni/OxygenNotIncluded-744825`, `…-linux-744825`, `…-763796`, `…-linux-763796`, `…-764025`, `…-linux-764025`, `…-764961`, `…-linux-764961` | Reference for the profile tests and for comparing builds |
 | Linux Steam install | `<state>/steam-home/.local/share/Steam/steamapps/common/OxygenNotIncluded` | Updates with Steam; see [ONI_HEADLESS.md](ONI_HEADLESS.md) |
 
 `/mnt/data/share` is the Linux host's Samba share, `\\192.168.1.24\share` from
 Windows. Pass the game root to builds as `ONI_GAME_DIR` or `-p:OniGameDir`.
 `tools/build.py --game-dir` passes both.
 
-Game-facing code was inspected against ONI build **764961** (Steam BuildID
-26935396, fetched 2026-11-26; **764025**, BuildID 26798728, from 2026-11-20,
+Game-facing code was inspected against ONI build **766087** (Steam BuildID
+27104481, fetched 2026-12-06; **764961**, BuildID 26935396, from 2026-11-26; **764025**, BuildID 26798728, from 2026-11-20,
 **763796**, BuildID 26770249, for one day before it and **744825** until
 2026-11-19), Unity 6000.3.17f1 and Harmony 2.4.2.0. Starting with 1.11.0,
 one package includes the current build and the earlier builds. Each selected adapter checks the exact running build,
@@ -51,9 +51,9 @@ recommends.
 
 | File (under `OxygenNotIncluded_Data/`) | Windows x64 SHA256 | Linux x64 SHA256 |
 | --- | --- | --- |
-| Native simulator (`Plugins/x86_64/SimDLL.dll`, `Plugins/x86_64/libSimDLL.so`) | `e680b9aca8516f4456e7a456f29c5a7bc456117c180555406e2b3aa4bcb3eda4` | `85111cd0b1fc14c79c785581d6c055280b9d48ba705776f3d14eb0a7b239c12d` |
-| `Managed/Assembly-CSharp.dll` | `308bd6aeea29266010c2b34bb336ca9fb11612b554f33c8aca7ee213b96a11a0` | `51aafd6c2857e997daaf154ea0ac0f4db9b4520fb8872bc92333f9086e933d9a` |
-| `Managed/Assembly-CSharp-firstpass.dll` | `24bbf7f929254832825bdb070187af9f22109f0d6c347ba67dd9cb1e3a0e4f92` | `33028961e62386c9deb59acd85f334e7d36f38c55f59f5e36df3fd5c8688d7ab` |
+| Native simulator (`Plugins/x86_64/SimDLL.dll`, `Plugins/x86_64/libSimDLL.so`) | `989a43f2e0b9ae70c81deebcb641f92757433b7b72b3d7043e5d0be158b7f771` | `85111cd0b1fc14c79c785581d6c055280b9d48ba705776f3d14eb0a7b239c12d` |
+| `Managed/Assembly-CSharp.dll` | `a5d2dda3a05669d2cc734019bb332ae750f6eba14efa596e3bd77758bbb78c11` | `d5ad565374b54e24db6a17c15d56ef9049b025faf4acbf62083281aa2023bba8` |
+| `Managed/Assembly-CSharp-firstpass.dll` | `4ef93fe4f33ecbbaa9677b5aed6bba610e5c9d6f9494f3f24433de7b84ca9c4f` | `e10de7f894c3b46099b3bcd9ec808fc319c0d97aef9f3d5b0250c545626fc70a` |
 
 Since 764961 Klei signs every Windows DLL (Authenticode, Klei Entertainment
 Inc.): each file carries a 15,696-byte certificate at its end, so its SHA-256

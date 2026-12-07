@@ -10,7 +10,7 @@ Plan sustainable oxygen production early. CO₂ still displaces oxygen, so an ox
 
 Other mods can push air through the solver: since 1.13.0 a mod can put a fan's force on a tile face through a small public interface, and the gas then moves, piles up and stalls as the physics says. [Face forces](docs/face-forces.md) describes it; [Mixed Atmospheres: Fans](../oni_fan_mod) is the first mod built on it. Since 1.14.0 the mod runs beside other mods that patch the game methods it uses, and with [Rephysicalized](docs/colony-owner.md#other-mods-rephysicalized), whose oxygen intake it adapts. Since 1.15.0 it also runs under [Moono](docs/game-update-resilience.md#moono), the replacement player that runs the game on .NET (tested on Linux).
 
-Mixed Atmospheres is a private playtest build for Windows x64 and Linux. It applies to new base-game and Spaced Out! colonies, ONI builds 744825, 763796, 764025, 764961 and 766087, licensed through Steam. Spaced Out! can remain enabled; keep the other gameplay packs disabled for this playtest. Existing vanilla saves keep their vanilla simulation. The Windows build has been tested under Proton; Windows validation is part of your own playtest. Final release-candidate acceptance is still in progress, so this is preparation for private playtesting, not a public release. There is no Workshop release.
+Mixed Atmospheres 1.15.1 supports ONI builds 744825, 763796, 764025, 764961 and 766087 on Windows x64 and Linux x64. It applies to new base-game and Spaced Out! colonies. Keep the other gameplay packs disabled. Existing vanilla saves keep their vanilla simulation. The Windows player was tested under Proton. [Get Realistic Gas Physics on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842047795).
 
 ![Mixed Atmospheres gameplay during development](docs/images/mixed-atmospheres-gameplay.png)
 
@@ -222,7 +222,6 @@ Where to read more:
 Native code is under `native/`; managed code is under `managed/`. No game
 binaries, decompiled game implementations, game-derived contract exports, Steam
 credentials or colony saves belong in the source repository or in packages.
-Steam license checks are never bypassed. No Workshop item has been published;
-public release and Workshop upload require separate authorization.
+Use licensed game installations. Each Workshop release requires user authorization.
 
 </details>

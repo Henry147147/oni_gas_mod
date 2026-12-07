@@ -60,6 +60,7 @@ Uploads so far:
 | 2026-11-26 21:47 | 1.13.10 | `32f6aca` | uploaded with `tools/workshop.py` by another session; the record of the 1.13.11 upload names it as the file it replaced |
 | 2026-11-27 00:11 | 1.13.11 | `e09397d` | uploaded with `tools/workshop.py` at the user's request of 2026-11-26; the published file agrees with the release folder file for file |
 | 2026-11-27 01:44 | 1.13.12 | `2fa5374` | uploaded with `tools/workshop.py` at the user's go-ahead of that day, from `origin/release/1.13`; the published file agrees with the release folder file for file |
+| 2026-12-07 04:03 | 1.15.1 | `f1957a4` | User-authorized upload after the five-build reload matrix and full release suite. The public download matched the tested release folder file for file. |
 
 The first four were uploaded by the user with Klei's uploader; this project's
 record does not say how 1.12.2.3 and 1.13.3 were uploaded (1.13.3 went up

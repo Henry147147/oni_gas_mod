@@ -938,3 +938,19 @@ the same canonical signature on both platforms. Element definitions match 764961
 Linux retains the same simulator file. On Windows the revision-masked image equals
 764961 and the only changed PDB contribution is the revision accessor. The new
 profile and both managed scheduling signatures are registered explicitly.
+
+### 1.15.1 release verification
+
+Revision `f1957a4` passed all 184 release steps (80 Linux, 20 Windows under Proton,
+84 Moono) and all 13 patch steps, including the suit and rocket-abandonment batches.
+On each of the five builds, both platform players loaded the same base-game save,
+saved and reloaded it from the menu using the release folder. All 15 share colonies
+ran and saved on Linux 766087 with their seven other mods. Cycle 130 also ran and
+saved on Windows 766087 under Proton. Moono ran a new Spaced Out! colony for
+300 ticks and saved it.
+
+The tested package, reload matrix and upload record are under
+`artifacts/v1.15.1/f1957a4/`. The suite summaries are in
+`artifacts/acceptance/f1957a4/runs/{patch-v1,release}/summary.json`.
+Steam served the verified 40,170,912-byte upload at 2026-12-07 04:03:04 UTC
+with SHA-256 `27bcb3a41e464fe8f79b650a03837f56ef4a1d365e3201d800986b540b159190`.
