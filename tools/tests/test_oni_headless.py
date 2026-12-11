@@ -2324,6 +2324,7 @@ class MoonoTests(unittest.TestCase):
         start = command.index(str(player / "OniMoono"))
         self.assertEqual(command[start + 1:start + 10], runner.moono_options())
         separator = command.index("--", start)
+        self.assertEqual(command[separator - 2:separator], ["--log", str(root / "runs/r/Player.log")])
         # Moono reads Unity's -force-glcore as --renderer opengl: a Moono run leaves it out.
         self.assertEqual(command[separator + 1:], [a for a in original[original.index(str(root / "runs/r/game/OxygenNotIncluded")):] if a != "-force-glcore"])
         self.assertIn("-force-glcore", original)

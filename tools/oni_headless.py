@@ -1053,7 +1053,7 @@ def sandbox_command(home: Path, state: Path, output: Path, game: Path, thin: Pat
         if "--headless" in moono_arguments:
             # No window: the game gets no X display at all.
             arguments += ["--unsetenv", "DISPLAY", "--unsetenv", "XAUTHORITY", "--unsetenv", "WAYLAND_DISPLAY"]
-        arguments += [str(moono / "OniMoono"), *moono_arguments, "--"]
+        arguments += [str(moono / "OniMoono"), *moono_arguments, "--log", str(output / "Player.log"), "--"]
     arguments += [str(thin / "OxygenNotIncluded"),
                   # Unity's renderer choice. Moono reads -force-glcore as --renderer opengl (UnityArguments.cs),
                   # so a Moono run leaves it out and --moono-renderer alone decides.
