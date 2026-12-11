@@ -221,11 +221,14 @@ namespace MixedAtmospheres.Oni
         // 766087 retains the verified canonical scheduling bodies on both platforms.
         internal const string ExpectedSchedulingSignature766087="5E37081FC81B478854D33C67D88F123D2B4C4403621019F1F36A6C9445AA3412";
         internal const string ExpectedWindowsSchedulingSignature766087="B83860913B2B758160182568DD0E65725391E1C2C24842664EBB97FEE6EC6808";
+        internal const string ExpectedSchedulingSignature766861="5010534AD20FCD84DF18FA4E40250BBCA57D777FDDB0D4EBC775754B06D75057";
+        internal const string ExpectedWindowsSchedulingSignature766861="4337ECB5A9801A48A12046206B87796D871CB29739D87B4E9B9D3C5328710139";
         internal static bool IsSupportedSchedulingSignature(string signature)=>
             signature==ExpectedSchedulingSignature||signature==ExpectedWindowsSchedulingSignature||
             signature==ExpectedSchedulingSignature763796||signature==ExpectedWindowsSchedulingSignature763796||
             signature==ExpectedSchedulingSignature764961||signature==ExpectedWindowsSchedulingSignature764961||
-            signature==ExpectedSchedulingSignature766087||signature==ExpectedWindowsSchedulingSignature766087;
+            signature==ExpectedSchedulingSignature766087||signature==ExpectedWindowsSchedulingSignature766087||
+            signature==ExpectedSchedulingSignature766861||signature==ExpectedWindowsSchedulingSignature766861;
         // A game newer than the contract's build, accepted because nothing the
         // mod uses changed apart from the build number (GameBuildCheck.Tolerated,
         // docs/game-update-resilience.md#tolerated-newer-builds), has moved

@@ -76,7 +76,8 @@ CHUNK_HEAT_LOCATIONS={
                    "1216e026693230dfc567fbbed7da8a3ae019641a2c5f6e332c297ecf610f4971":258448,
                    "02c18a626fd10b7253792a3f0e6e361d8ff54ba1db020b2c6af96b83c86f8bfd":258448,
                    "e680b9aca8516f4456e7a456f29c5a7bc456117c180555406e2b3aa4bcb3eda4":258448,
-                   "989a43f2e0b9ae70c81deebcb641f92757433b7b72b3d7043e5d0be158b7f771":258448},
+                   "989a43f2e0b9ae70c81deebcb641f92757433b7b72b3d7043e5d0be158b7f771":258448,
+                   "5f616ab852055faabd1f3de99e4adb9368049170872247eb62fad5e27d646b9d":258448},
     "linux-x64":{"85111cd0b1fc14c79c785581d6c055280b9d48ba705776f3d14eb0a7b239c12d":398624},
 }
 CHUNK_HEAT_LAYOUT=dict(accessor_bytes=16,cell_index_offset=8,chunk_bytes=44,temperature_offset=4,

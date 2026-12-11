@@ -21,6 +21,10 @@
                 WindowsManaged="a5d2dda3a05669d2cc734019bb332ae750f6eba14efa596e3bd77758bbb78c11"
                 LinuxManaged="d5ad565374b54e24db6a17c15d56ef9049b025faf4acbf62083281aa2023bba8"
                 WindowsNative="989a43f2e0b9ae70c81deebcb641f92757433b7b72b3d7043e5d0be158b7f771" />
+    <OniRelease Include="766861"
+                WindowsManaged="e0381d49e2288316e78c74103298ae8683b2148bbd5ffe818ea3a0cd12359cb2"
+                LinuxManaged="d407104bd75d76a30a6a5d31c59a12f7c3b67acd89a706ab8325086ec0c23a09"
+                WindowsNative="5f616ab852055faabd1f3de99e4adb9368049170872247eb62fad5e27d646b9d" />
   </ItemGroup>
   <Target Name="SelectOniApi" BeforeTargets="CoreCompile">
     <GetFileHash Files="$(OniManagedDir)/Assembly-CSharp.dll">

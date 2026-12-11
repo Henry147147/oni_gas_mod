@@ -954,3 +954,18 @@ The tested package, reload matrix and upload record are under
 `artifacts/acceptance/f1957a4/runs/{patch-v1,release}/summary.json`.
 Steam served the verified 40,170,912-byte upload at 2026-12-07 04:03:04 UTC
 with SHA-256 `27bcb3a41e464fe8f79b650a03837f56ef4a1d365e3201d800986b540b159190`.
+
+## Build 766861 (2026-12-09)
+
+Steam BuildID 27244950 retains the element definitions and all 3,020 managed
+dependencies on both platforms. Seven contract entries refer to the new build
+number. The five pipe scheduling methods retain their canonical signature.
+Linux retains the previous simulator. On Windows the only changed PDB
+contribution is the revision accessor and the revision-masked image matches
+766087. The 1.15.1 Workshop package loaded, saved and reloaded a colony on
+both standard players.
+
+Mixed Atmospheres 1.15.2 adds the explicit game-file identities required by
+Moono and keeps the five earlier adapters. The harness accepts the Linux ZIP
+distributed with Moono v2026.12.10.01 and verifies its executable permissions
+and file hashes.

@@ -235,7 +235,7 @@ class RevisionMaskedIdentityTests(unittest.TestCase):
         (764961) the signature; a byte changed elsewhere is refused."""
         value = json.loads(profiles.PROFILE.read_text())
         images = {}
-        for build, folder in ((763796, "OxygenNotIncluded-763796"), (764025, "OxygenNotIncluded-764025"), (764961, "OxygenNotIncluded-764961"), (766087, "OxygenNotIncluded")):
+        for build, folder in ((763796, "OxygenNotIncluded-763796"), (764025, "OxygenNotIncluded-764025"), (764961, "OxygenNotIncluded-764961"), (766087, "OxygenNotIncluded-766087"), (766861, "OxygenNotIncluded")):
             path = Path("/mnt/data/share/oni") / folder / "OxygenNotIncluded_Data/Plugins/x86_64/SimDLL.dll"
             if path.is_file():
                 images[build] = path.read_bytes()

@@ -80,6 +80,21 @@ class MoonoFetchTests(unittest.TestCase):
             moono.fetch(VERSION, False, self.root)
         self.assertFalse((player / "stale").exists())
 
+    def test_linux_zip_release_preserves_player_execute_permission(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as packed:
+            for name, data in FILES.items():
+                info = zipfile.ZipInfo("oni-moono/" + name)
+                info.external_attr = (0o100755 if name == "player/OniMoono" else 0o100644) << 16
+                packed.writestr(info, data)
+        archive, sums = buffer.getvalue(), sums_text().encode()
+        record = release(archive, sums, suffix=".zip")
+        blobs = dict(zip((asset["name"] for asset in record["assets"]), (archive, sums)))
+        with self.served(record, blobs):
+            facts = moono.fetch(VERSION, False, self.root)
+        self.assertEqual(facts["player_release"], "v" + VERSION)
+        self.assertTrue((Path(facts["player"]) / "OniMoono").stat().st_mode & 0o111)
+
     def test_a_changed_archive_or_a_file_that_differs_from_the_sums_is_refused(self):
         archive, sums = tarball(), sums_text().encode()
         record = release(archive, sums)
@@ -122,11 +137,11 @@ class MoonoFetchTests(unittest.TestCase):
                 packed.writestr("oni-moono/" + name, data)
         sums = sums_text().encode()
         path = self.root / "w.zip"; path.write_bytes(buffer.getvalue())
-        moono.check_zip(path, moono.parse_sums(sums.decode()))
+        moono.verify_files(path, moono.parse_sums(sums.decode()))
         with zipfile.ZipFile(path, "a") as packed:
             packed.writestr("oni-moono/player/added.dll", b"x")
         with self.assertRaisesRegex(ValueError, "extra"):
-            moono.check_zip(path, moono.parse_sums(sums.decode()))
+            moono.verify_files(path, moono.parse_sums(sums.decode()))
 
     def test_requests_name_no_one(self):
         self.assertNotIn("@", moono.USER_AGENT)

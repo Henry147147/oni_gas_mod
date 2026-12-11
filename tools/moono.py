@@ -21,6 +21,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -33,7 +34,7 @@ REPOSITORY = "tigin-backwards/oni-moono"
 API = "https://api.github.com/repos/" + REPOSITORY + "/releases"
 USER_AGENT = "oni-mod-test-harness"
 FOLDER = "oni-moono"
-PLATFORM_ARCHIVES = {"linux-x64": ".tar.gz", "windows-x64": ".zip"}
+PLATFORM_ARCHIVES = {"linux-x64": (".zip", ".tar.gz"), "windows-x64": (".zip",)}
 
 
 def main_checkout() -> Path:
@@ -73,7 +74,9 @@ def assets(release: dict, platform: str) -> tuple[dict, dict]:
     """The archive and SHA256SUMS assets of one platform."""
     version = version_of(release)
     by_name = {asset.get("name"): asset for asset in release.get("assets") or []}
-    archive = f"oni-moono-{version}-{platform}{PLATFORM_ARCHIVES[platform]}"
+    prefix = f"oni-moono-{version}-{platform}"
+    names = [prefix + suffix for suffix in PLATFORM_ARCHIVES[platform]]
+    archive = next((name for name in names if name in by_name), names[0])
     sums = f"oni-moono-{version}-{platform}.SHA256SUMS"
     missing = [name for name in (archive, sums) if name not in by_name]
     if missing:
@@ -138,12 +141,19 @@ def safe_member(name: str, prefixed: bool = True) -> str:
     return "/".join(parts)
 
 
-def unpack_linux(archive: Path, sums: dict[str, str], target: Path) -> Path:
-    """Unpacks the Linux archive to `target`/oni-moono, checked against `sums`; replaces an earlier copy."""
-    target.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=".unpack-", dir=target))
-    try:
-        seen: dict[str, str] = {}
+def archive_files(archive: Path):
+    """Yield validated relative names, file bytes and modes for released player archives."""
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as packed:
+            for member in packed.infolist():
+                relative = safe_member(member.filename)
+                mode = member.external_attr >> 16
+                if member.is_dir():
+                    continue
+                if stat.S_IFMT(mode) not in (0, stat.S_IFREG):
+                    raise ValueError(f"archive entry is not a plain file: {member.filename!r}")
+                yield relative, packed.read(member), mode
+    else:
         with tarfile.open(archive, "r:gz") as tar:
             for member in tar:
                 relative = safe_member(member.name)
@@ -151,16 +161,30 @@ def unpack_linux(archive: Path, sums: dict[str, str], target: Path) -> Path:
                     continue
                 if not member.isfile():
                     raise ValueError(f"archive entry is not a plain file: {member.name!r}")
-                if relative in seen:
-                    raise ValueError("archive lists a file twice: " + relative)
-                source = tar.extractfile(member)
-                data = source.read() if source else b""
-                seen[relative] = hashlib.sha256(data).hexdigest()
-                path = staging / FOLDER / relative
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(data)
-                os.chmod(path, 0o755 if member.mode & 0o111 else 0o644)
-        check_sums(seen, sums)
+                with tar.extractfile(member) as source:
+                    yield relative, source.read(), member.mode
+
+
+def verify_files(archive: Path, sums: dict[str, str], destination: Path | None = None) -> None:
+    seen = {}
+    for relative, data, mode in archive_files(archive):
+        if relative in seen:
+            raise ValueError("archive lists a file twice: " + relative)
+        seen[relative] = hashlib.sha256(data).hexdigest()
+        if destination is not None:
+            path = destination / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            os.chmod(path, 0o755 if mode & 0o111 else 0o644)
+    check_sums(seen, sums)
+
+
+def unpack_linux(archive: Path, sums: dict[str, str], target: Path) -> Path:
+    """Unpack a verified Linux player, preserving executable permissions."""
+    target.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".unpack-", dir=target))
+    try:
+        verify_files(archive, sums, staging / FOLDER)
         final = target / FOLDER
         old = target / (".old-" + FOLDER)
         if old.exists():
@@ -173,19 +197,6 @@ def unpack_linux(archive: Path, sums: dict[str, str], target: Path) -> Path:
         return final
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-
-
-def check_zip(archive: Path, sums: dict[str, str]) -> None:
-    seen = {}
-    with zipfile.ZipFile(archive) as packed:
-        for info in packed.infolist():
-            relative = safe_member(info.filename)
-            if info.is_dir():
-                continue
-            if relative in seen:
-                raise ValueError("archive lists a file twice: " + relative)
-            seen[relative] = hashlib.sha256(packed.read(info)).hexdigest()
-    check_sums(seen, sums)
 
 
 def check_sums(seen: dict[str, str], sums: dict[str, str]) -> None:
@@ -220,7 +231,7 @@ def fetch(tag: str | None, windows: bool, dest: Path) -> dict:
             facts["player"] = str(player)
             facts["player_release"] = player_release(player)
         else:
-            check_zip(archive, sums)
+            verify_files(archive, sums)
             facts["windows_archive"] = str(archive)
         facts.setdefault("unlisted_digests", []).extend(unlisted)
     return facts
