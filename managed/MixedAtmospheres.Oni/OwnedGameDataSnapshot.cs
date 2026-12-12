@@ -540,6 +540,11 @@ namespace MixedAtmospheres.Oni
         internal OwnedSnapshotPublisher(bool reuseBuffers = false) { this.reuseBuffers = reuseBuffers; }
         internal Sim.GameDataUpdate* CurrentPointer => disposed
             ? throw new ObjectDisposedException(nameof(OwnedSnapshotPublisher)) : current == null ? null : current.Pointer;
+        internal IntPtr FreezeCurrent()
+        {
+            current?.ClearEventsForFault();
+            return (IntPtr)CurrentPointer;
+        }
         internal bool HasCandidate => candidate != null;
         internal bool HasSpare => spare != null;
         internal OwnedGameDataSnapshot Publish(Sim.GameDataUpdate* source, int width, int height,

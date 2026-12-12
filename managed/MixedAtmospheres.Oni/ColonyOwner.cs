@@ -506,15 +506,15 @@ namespace MixedAtmospheres.Oni
 
         // After every native message: start at the first completed frame, then
         // publish each completed owner frame into the game's data copy.
-        // A publication that throws faults the owner (ColonyFault) and this
-        // frame's game data is skipped (ONI's step returns early on none).
+        // On a failed publication, ONI can keep reading the last complete
+        // snapshot. Its one-shot events have already been delivered.
         internal static IntPtr AfterNativeMessage(int message, IntPtr pointer)
         {
             if (message != PrepareGameData || pointer == IntPtr.Zero || !Available) return pointer;
             var begun = ColonyFrameLog.Now;
             var heap = ColonyFrameLog.Enabled ? GC.GetTotalMemory(false) : 0; var collectionsBefore = ColonyFrameLog.Enabled ? GC.CollectionCount(0) : 0;
             try { ColonyFault.Inject("publication"); return Publish(pointer); }
-            catch (Exception error) { ColonyFault.Raise("owner publication", error); return IntPtr.Zero; }
+            catch (Exception error) { ColonyFault.Raise("owner publication", error); return publication.FreezeCurrent(); }
             finally { ColonyFrameLog.Add(ColonyFrameLog.Part.Publication, begun); ColonyFrameLog.Published(); ColonyFrameLog.HeapDone(heap, collectionsBefore); }
         }
         private static readonly bool presentationThread = Environment.GetEnvironmentVariable("MA_COLONY_PRESENTATION_THREAD") != "0";
@@ -688,9 +688,8 @@ namespace MixedAtmospheres.Oni
                 ArmReceiptPump(receiptPublicationGeneration,receiptPublicationSession,receiptPublicationFrame,receiptObservedThrough);
             }
             catch { publication.Abandon(copy); throw; }
-            // The last step: until here a failure (the caller returns no data,
-            // so the game keeps reading the snapshot it already has) leaves
-            // that snapshot current and readable. Nothing may follow it.
+            // Hand over the completed snapshot last so a failure can still
+            // return the previous one. Nothing may follow the handover.
             return publication.Commit(copy, SpeedControlScreen.Instance != null && SpeedControlScreen.Instance.IsPaused);
             }
             finally

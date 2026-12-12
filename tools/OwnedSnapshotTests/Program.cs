@@ -643,6 +643,22 @@ internal static unsafe class Program
             copy.ClearEventsForFault();
             Check(copy.Pointer->elementIdx[1] == next && copy.Pointer->numSubstanceChangeInfo == 0);
         });
+        Test("failed publication returns the last committed cells without replaying callbacks", () =>
+        {
+            using var source = new NativeFixture();
+            using var publisher = new OwnedSnapshotPublisher(reuseBuffers: true);
+            Check(publisher.FreezeCurrent() == IntPtr.Zero);
+            var first = publisher.Publish(source.Pointer, 3, 2);
+            var lastMass = first.Pointer->mass[0];
+            var statusCount = first.Pointer->numEmittedMassEntries;
+            Check(OwnedGameDataSnapshot.HasTransientEvents(first.Pointer));
+            var next = publisher.Begin(source.Pointer, 3, 2);
+            next.Pointer->mass[0] = lastMass + 1;
+            publisher.Abandon(next);
+            Check(publisher.FreezeCurrent() == (IntPtr)first.Pointer && publisher.FreezeCurrent() == (IntPtr)first.Pointer);
+            Check(first.Pointer->mass[0] == lastMass && first.Pointer->numFramesProcessed == 0);
+            Check(first.Pointer->numEmittedMassEntries == statusCount && !OwnedGameDataSnapshot.HasTransientEvents(first.Pointer));
+        });
         Test("a status table grows to an owned handle's index and keeps the copied records", () =>
         {
             using var source = new NativeFixture();
