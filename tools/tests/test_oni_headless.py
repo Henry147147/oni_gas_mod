@@ -1813,6 +1813,25 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(runner.mod_failure_lines(log.replace(header, "[ERROR] UNEXPECTED!")), [])
         self.assertEqual(runner.mod_failure_lines(log.replace(header, "ThreadAbortException: Thread was being aborted")), [])
 
+    def test_game_update_error_overrides_a_passing_colony_report(self):
+        header = "[05:36:16.964] [1] [ERROR] UNEXPECTED!"
+        attribution = ("[05:36:16.971] [1] [INFO] Mixed Atmospheres's patched_method "
+                       "Game.Update matched in the stack trace, adding to referenced mods list")
+        report = {"Status": "passed", "GameStarted": True}
+        for lines, failures in (
+            ([header, attribution], [header, attribution]),
+            ([header, attribution.replace("Mixed Atmospheres", "Other mod")], []),
+            ([header.replace("[ERROR]", "[INFO]"), attribution], []),
+            ([header, "[INFO] Starting another update", attribution], []),
+            ([header], []),
+            ([attribution], []),
+        ):
+            with self.subTest(lines=lines):
+                log = self.log + "\n".join(lines)
+                self.assertEqual(runner.mod_failure_lines(log), failures)
+                expected = ("failed-mod-log-errors", 2) if failures else ("passed-colony-owner", 0)
+                self.assertEqual(runner.classify("colony-owner", log, self.probe, report, False), expected)
+
     def test_worker_thread_abort_exception_stack_remains_ignored(self):
         for prefix in ("", "[ERROR] Fatal parse error in /x/game/templates/worker.yaml\n"
                             "Exception during deserialization\n"):

@@ -765,6 +765,37 @@ class CriteriaTests(unittest.TestCase):
         self.assertEqual(details["scenarios"][0]["failed_checks"], [{"Name": "metal", "Detail": "92.96 kg"}])
         self.assertEqual(suite.linux_checks(0, output)[0], {"harness_pass": True})
 
+    def test_linux_batch_requires_the_requested_scenarios_and_their_assertions(self):
+        output = self.root / "batch"
+        success = {"status": "passed-colony-owner", "exit_code": 0, "timed_out": False}
+        write(output / "result.json", success)
+        path = output / suite.LINUX_PROFILE / suite.VALIDATION / "colony-owner.json"
+        first = {"Name": "terrain", "Finished": True, "Passed": True,
+                 "Checks": [{"Name": "terrain sample", "Passed": True}]}
+        second = dict(first, Name="heat")
+        for label, scenarios, expected in (
+            ("complete", [first, second], True),
+            ("missing report", [], False),
+            ("wrong order", [second, first], False),
+            ("missing scenario", [first], False),
+            ("unfinished", [first, dict(second, Finished=False)], False),
+            ("failed scenario", [first, dict(second, Passed=False)], False),
+            ("no assertions", [first, dict(second, Checks=[])], False),
+            ("failed assertion", [first, dict(second, Checks=[{"Passed": False}])], False),
+        ):
+            with self.subTest(label=label):
+                write(path, {"Scenarios": scenarios})
+                checks, _ = suite.linux_checks(0, output, "terrain,heat")
+                self.assertEqual(all(checks.values()), expected)
+
+        write(path, {"Scenarios": [first, second]})
+        for result in ({}, dict(success, status="failed-runtime-validation"),
+                       dict(success, exit_code=2), dict(success, timed_out=True)):
+            with self.subTest(result=result):
+                write(output / "result.json", result)
+                checks, _ = suite.linux_checks(0, output, "terrain,heat")
+                self.assertFalse(all(checks.values()))
+
     def proton_result(self, **values):
         files = {"a.dll": "0" * 64}
         owner = {"State": 1, "Faulted": False, "Error": "", "RejectedAttempts": 12, "SkippedRelaxations": 0,
@@ -772,7 +803,8 @@ class CriteriaTests(unittest.TestCase):
                  "RejectionCriteria": {"Available": True, "PressureSolveFailures": 0, "UnconvergedPressure": 0,
                                        "NegativeOrNonFinitePressure": 0, "SweptVolumeRefinements": 12},
                  # windows-b2's scenarios, in its order (six since natural-sublimation joined it).
-                 "Scenarios": [{"Name": name, "Finished": True, "Passed": True} for name in suite.LINUX_BATCHES[1].split(",")]}
+                 "Scenarios": [{"Name": name, "Finished": True, "Passed": True,
+                                "Checks": [{"Name": "sample", "Passed": True}]} for name in suite.LINUX_BATCHES[1].split(",")]}
         result = {"exit_code": 0, "observed_player_exit_code": 0, "source_revision": REVISION, "source_dirty": False,
                   "runner_git_revision": REVISION, "runner_git_status": "", "mod_failure_lines": [], "timed_out": False,
                   "actual_windows_os": False, "target_platform": "WindowsPlayer", "package_manifest": {"files": files},
@@ -801,6 +833,11 @@ class CriteriaTests(unittest.TestCase):
         output, files = self.proton_result()
         checks, _ = suite.proton_checks(step, output, REVISION, files)
         self.assertTrue(all(checks.values()), checks)
+        result = suite.read_json(output / "result.json")
+        result["colony_owner"]["Scenarios"][0]["Checks"][0]["Passed"] = False
+        write(output / "result.json", result)
+        self.assertFalse(all(suite.proton_checks(step, output, REVISION, files)[0].values()))
+        output, files = self.proton_result()
         # A batch that skipped or reordered a scenario is refused.
         result = suite.read_json(output / "result.json")
         result["colony_owner"]["Scenarios"].pop()

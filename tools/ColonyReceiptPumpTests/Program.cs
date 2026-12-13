@@ -75,6 +75,31 @@ internal static class Program
   ColonySaveBarrier.StepSeconds=0;ColonyOwner.CommitTestPublication(18,4);
   Check(OniNativeColony.Pending.Count==0&&TestRuntime.Dispatches.SequenceEqual(expected.Select(r=>r.Sequence)),"native-faulted session spawned acknowledged debris again");NoAdvance();
  }
+ static void StepFaultControls()
+ {
+  TestRuntime.Reset();
+  TestRuntime.FailAt = "sim-step";
+  Game.Instance.StepTheSim(.2f);
+  Check(ColonyFault.Failure == "game sim step:injected sim-step" && TestRuntime.LastSnapshot != null,
+        "a contained prefix fault skipped the game publication");
+  Check(ColonySaveBarrier.CanRunLifecycle, "an entered step leaked after a prefix fault");
+
+  TestRuntime.Reset();
+  ColonySaveBarrier.EnterStep();
+  try
+  {
+   ColonyPipeSave.Restore = () => throw new InvalidOperationException("restore before entry");
+   Game.Instance.StepTheSim(0);
+   Check(ColonyFault.Failure == "game sim step:restore before entry" && TestRuntime.LastSnapshot != null,
+         "a contained restore failure skipped the game publication");
+   Check(!ColonySaveBarrier.CanRunLifecycle, "a failed nested restore released the outer step");
+  }
+  finally
+  {
+   ColonySaveBarrier.ExitStep();
+  }
+  Check(ColonySaveBarrier.CanRunLifecycle, "the outer step stayed open after restore failure");
+ }
  static void PassThroughControls()
  {
   TestRuntime.Reset();ColonyOwner.Active=false;TestRuntime.FailAt="sim-step";
@@ -201,7 +226,7 @@ internal static class Program
    ColonySaveBarrier.StepSeconds=0;ColonyOwner.CommitTestPublication(18,4);Check(OniNativeColony.Pending.Count==0,"opt-out changed original zero-time full publication");NoAdvance();Console.WriteLine("PASS receipt pump opt-out: "+checks+" assertions; original publication drains, idle pump does not.");return 0;
   }
   if(args.Length!=0)throw new ArgumentException("Unknown receipt pump control argument");
-  StateControls();PrefixControls();GuardControls();ReentryControls();FaultControls();PassThroughControls();CustodyControls();ThermalSaveControls();BatchSaveControls();EmptyPumpAllocation();PacketControls();NativePublicationControls();
+  StateControls();PrefixControls();GuardControls();ReentryControls();FaultControls();StepFaultControls();PassThroughControls();CustodyControls();ThermalSaveControls();BatchSaveControls();EmptyPumpAllocation();PacketControls();NativePublicationControls();
   Console.WriteLine("PASS idle receipt pump: "+checks+" assertions; actual delivery, arming, pump, native-publication and save-barrier bodies with deterministic clock/fake endpoints.");
 #if GAME_MONO
   Console.WriteLine("Game Mono allocation counter unsupported; allocation assertions omitted, functional controls retained.");

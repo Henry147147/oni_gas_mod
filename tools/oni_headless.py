@@ -634,7 +634,8 @@ def mod_failure_lines(log: str, identifiers: tuple[str, ...] = (), expected: tup
     A line fails when it names the mod and says fail/error/exception, or is a
     Harmony patching exception. An exception header fails when its stack has a
     mod, Harmony or Harmony-patched (DMD<...>) frame, or ONI attributes
-    the exception stack to one of this mod's patches. Game-only lines are
+    the exception stack to one of this mod's patches. ONI also reports a
+    failed Game.Update as UNEXPECTED! with an immediate patch attribution. Game-only lines are
     ignored, as is a worker exception whose own header says "Thread was being
     aborted". A nearby abort never suppresses a mod or Harmony failure.
 
@@ -654,6 +655,11 @@ def mod_failure_lines(log: str, identifiers: tuple[str, ...] = (), expected: tup
         # every frame, then reports the patch owner on the next log line.
         game_attribution = ("in the stack trace, adding to referenced mods list" in line
                             and any(name + "'s patched_method " in line for name in names))
+        if (game_attribution and index > 0 and lines[index - 1].rstrip().endswith("[ERROR] UNEXPECTED!")
+                and any(name + "'s patched_method Game.Update matched in the stack trace" in line for name in names)):
+            found[index - 1] = lines[index - 1]
+            found[index] = line
+            owner[index] = index - 1
         if stack_frame or game_attribution:
             if (header is not None and header not in attributed and (game_attribution or MOD_FRAME.search(line))
                     and "exception" in lines[header].lower() and SHUTDOWN_ABORT not in lines[header]):

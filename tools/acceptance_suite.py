@@ -900,8 +900,18 @@ def slot(command: list[str]) -> list[str]:
 
 # ---------------------------------------------------------------- checks
 
-def linux_checks(rc: int, output: Path) -> tuple[dict, dict]:
-    """The suite driver's criterion: the harness classified the requested gate as passed."""
+def batch_checks(scenarios: list[dict], requested: str) -> dict:
+    return {
+        "requested_scenarios_ran": [s.get("Name") for s in scenarios] == requested.split(","),
+        "all_scenarios_passed": bool(scenarios) and all(
+            s.get("Finished") is True and s.get("Passed") is True for s in scenarios),
+        "all_scenario_assertions_passed": bool(scenarios) and all(
+            s.get("Checks") and all(check.get("Passed") is True for check in s["Checks"]) for s in scenarios),
+    }
+
+
+def linux_checks(rc: int, output: Path, requested: str | None = None) -> tuple[dict, dict]:
+    """Check the harness exit and reconcile gameplay batches with their scenario reports."""
     result = read_json(output / "result.json")
     owner = read_json(output / LINUX_PROFILE / VALIDATION / "colony-owner.json")
     scenarios = owner.get("Scenarios") or []
@@ -916,7 +926,12 @@ def linux_checks(rc: int, output: Path) -> tuple[dict, dict]:
                               "failed_checks": [{"Name": c.get("Name"), "Detail": c.get("Detail")}
                                                 for c in s.get("Checks") or [] if c.get("Passed") is not True]}
                              for s in scenarios]}
-    return {"harness_pass": rc == 0}, details
+    checks = {"harness_pass": rc == 0}
+    if requested is not None:
+        checks["batch_report_passed"] = (result.get("status") == "passed-colony-owner"
+                                         and result.get("exit_code") == 0 and result.get("timed_out") is False)
+        checks.update(batch_checks(scenarios, requested))
+    return checks, details
 
 
 def cycle_checks(rc: int, output: Path, frames: int, hashes: dict, package: Path, manifest: dict,
@@ -1038,10 +1053,7 @@ def proton_checks(step: Step, output: Path, revision: str, files: dict) -> tuple
     quit_menu = {"menu_then_desktop_quit": result.get("quit_from_menu_observed") is True}
     if kind == "proton-batch":
         checks = {**proton_owner(result, "passed-colony-owner", revision, files),
-                  # Every scenario of the batch ran, in order (the batches
-                  # had five each until natural-sublimation joined b2).
-                  "requested_scenarios_ran": [s.get("Name") for s in owner.get("Scenarios", [])] ==
-                      step.options.get("scenario", "").split(",")}
+                  **batch_checks(owner.get("Scenarios") or [], step.options.get("scenario", ""))}
     elif kind == "meteor-reload":
         reload = owner.get("OwnerMenuReload") or {}
         restored = report.get("RestoredFrame")
@@ -1539,7 +1551,7 @@ class Suite:
             other_mod_folder(OTHER_MOD_SCENARIOS[step.options["scenario"]])
         if step.kind != "cycle":
             rc = self.game(linux_command(step, package, output, self.infra), log, env)
-            checks, details = linux_checks(rc, output)
+            checks, details = linux_checks(rc, output, step.options["scenario"] if step.kind == "batch" else None)
             return checks, {**common, "returncode": rc, **details}
         source = SHARED / FROZEN_SAVE
         require_base_game_save(save_header(source.read_bytes())[1])

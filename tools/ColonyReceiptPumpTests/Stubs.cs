@@ -18,14 +18,30 @@ internal sealed class Game {
  internal void StartDelayedSave(string name,bool autosave,bool pointer)=>++DelayedSaves;
  public void UnsafeSim200ms(float dt){if(dt>0)++PositiveCalls;else ++ZeroCalls;StepTheSim(dt);++ColonyNativeFrames.Current.Queued;ColonyNativeFrames.Current.Posted=ColonyNativeFrames.Current.Queued;++OniNativeObserver.Hooks[8].Entries;NativeMessages?.Invoke();ColonyNativeFrames.Current.Processed=ColonyNativeFrames.Current.Posted;++OniNativeObserver.Hooks[19].Exits;}
  internal static bool Started=true;public bool GameStarted()=>Started;
- public void StepTheSim(float dt){++StepCalls;
-  const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic;
-  var prefix=typeof(ColonySaveStepPatch).GetMethod("Prefix",flags)!;var finalizer=typeof(ColonySaveStepPatch).GetMethod("Finalizer",flags)!;
-  Exception? error=null;
-  try {prefix.Invoke(null,new object[]{dt});ColonyOwner.CommitTestPublication(OniNativeColony.Current.CompletedFrames,UnityEngine.Time.frameCount);}
-  catch(TargetInvocationException e){error=e.InnerException;}
-  catch(Exception e){error=e;}
-  var result=(Exception?)finalizer.Invoke(null,new object?[]{error});if(result!=null)throw result;
+ private delegate void StepPrefix(float dt, out bool entered);
+ private delegate Exception? StepFinalizer(Exception? error, bool entered);
+ private const BindingFlags PatchFlags = BindingFlags.Static | BindingFlags.NonPublic;
+ private static readonly StepPrefix Prefix = (StepPrefix)typeof(ColonySaveStepPatch)
+     .GetMethod("Prefix", PatchFlags)!.CreateDelegate(typeof(StepPrefix));
+ private static readonly StepFinalizer Finalizer = (StepFinalizer)typeof(ColonySaveStepPatch)
+     .GetMethod("Finalizer", PatchFlags)!.CreateDelegate(typeof(StepFinalizer));
+
+ public void StepTheSim(float dt)
+ {
+  ++StepCalls;
+  bool entered = false;
+  Exception? error = null;
+  try
+  {
+   Prefix(dt, out entered);
+   ColonyOwner.CommitTestPublication(OniNativeColony.Current.CompletedFrames, UnityEngine.Time.frameCount);
+  }
+  catch (Exception failure)
+  {
+   error = failure;
+  }
+  var result = Finalizer(error, entered);
+  if (result != null) throw result;
  }
 }
 internal static unsafe class Sim {
