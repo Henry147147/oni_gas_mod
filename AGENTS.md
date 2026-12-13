@@ -13,8 +13,8 @@ See the [solver guide](native/MAC_SOLVER.md), [production kernel](native/MAC_KER
 and [physics gates](native/MAC_GATES.md) for solver work. For gameplay coverage,
 see [implementation status](docs/implementation-status.md).
 
-The 1.15.1 Workshop release supports ONI through build 766087. See the
-[release verification](docs/game-update-resilience.md#1151-release-verification).
+The 1.15.2 Workshop release supports ONI through build 766861 and Moono v2026.12.10.01. See the
+[release verification](docs/game-update-resilience.md#1152-release-verification).
 
 ## Project rules
 
@@ -56,7 +56,8 @@ python3 tools/build.py  # full native, managed and Python suites
   `ma_mac_free_surface_gates M2`, `ma_mac_free_surface_gates M3` (full grids)
   and `ma_mac_riemann_tests`.
 - Run each game separately through `tools/game_slot.sh low|high|whole CMD` and timed work through
-  `tools/run_locked.sh`. The Linux harness `tools/oni_headless.py` provides `status`, `start`,
+  `tools/run_locked.sh`. On this Linux host, run the private Steam client and all game tests
+  on a [loopback-only network](docs/steam-offline-playtesting.md#network-isolation). The Linux harness `tools/oni_headless.py` provides `status`, `start`,
   `run` and `screenshot`. Keep its Steam home at `~/.local/share/oni-headless`.
 
 ## Workspace hygiene

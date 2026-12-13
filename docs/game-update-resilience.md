@@ -969,3 +969,40 @@ Mixed Atmospheres 1.15.2 adds the explicit game-file identities required by
 Moono and keeps the five earlier adapters. The harness accepts the Linux ZIP
 distributed with Moono v2026.12.10.01 and verifies its executable permissions
 and file hashes.
+
+### 1.15.2 release verification
+
+Revision `5ac041b` passed all 184 release steps, including reruns.
+The first patch run exposed an outdated call to the simulation hook in the
+receipt pump test. Revision `b2e03e4` updated the test double, exercised
+nested faults and tightened the gameplay report checks. It changed only test
+and harness files and passed all 13 expanded patch steps. The revised
+checks also verified the scenarios and individual assertions in all 140
+gameplay batches from the release run.
+
+One Windows run observed zero polluted-water emissions in the natural
+sublimation scenario. The deterministic off-gassing controls passed on both
+platforms. Two additional Windows runs converted 4 kg and 9 kg respectively,
+with matching gas gains and liquid losses. The expanded patch suite then
+passed in full. The [liquid rule](colony-owner.md#natural-sublimation)
+uses a random draw. The cause of the zero-event run remains unconfirmed.
+On each of the six supported builds the release folder loaded, saved and
+reloaded the same base-game colony on Linux and on Windows under Proton.
+Moono v2026.12.10.01 (`ff49217`) ran and saved a new Spaced Out! colony on
+Linux. Its Windows player loaded, saved and reloaded an existing colony under
+Proton. All 15 private colonies ran and saved on Linux Moono with their seven
+other mods. One Moono navigation check found 39 cells that differed from
+the game’s navigation array. The repeat and three additional runs of Moono’s
+verifier reported zero differences. The cause of the first difference was
+undetermined.
+
+The previous candidate stopped at the Moono fault-containment test. The corrected
+adapter lets ONI finish its simulation step after an adapter hook faults and keeps
+the last complete game-data snapshot without replaying callbacks. The release
+and patch indexes in
+`artifacts/v1.15.2/5ac041b/` link each accepted case to its original result.
+The same directory holds the six-build reload matrix and the upload record.
+
+Steam's public download matched the tested package at 2026-12-13 02:55:20 UTC.
+The published ZIP was 48,088,252 bytes with SHA-256
+`ffebb47d1a26c0584ff37dbcca5e2cb6780f5b3bf9de6fb7df99fb7570fc8b33`.

@@ -25,6 +25,22 @@ that requirement: the user must sign in first. The harness never enters
 credentials or bypasses license checks. Its `steam_offline` helper sets
 friends presence only; it does not establish an offline account session.
 
+## Network isolation
+
+During the 1.15.2 playtest the Windows Steam client detected Linux gameplay
+while the Linux client displayed OFFLINE MODE. On this host, place the private
+Steam client, its helpers, ONI, Moono, Proton and the game harness together
+in a network namespace with only loopback before launching a game. Keep the
+normal cached Steam ownership checks active.
+
+The release tests used a Docker container with `--network none`, private IPC
+and no published ports after the user reported the issue. Inside it,
+`ip -br addr` showed only `lo`, and IPv4 and IPv6 had no default route.
+With a game running, the Linux host’s `/proc/<pid>/ns/net` link identified
+the same isolated namespace for the player and each Steam process. Close
+the test client and all game processes before opening the online Workshop
+upload window.
+
 ## Verification, 2026-11-10
 
 The private client initially displayed “This account logged in on another

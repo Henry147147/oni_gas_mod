@@ -61,6 +61,7 @@ Uploads so far:
 | 2026-11-27 00:11 | 1.13.11 | `e09397d` | uploaded with `tools/workshop.py` at the user's request of 2026-11-26; the published file agrees with the release folder file for file |
 | 2026-11-27 01:44 | 1.13.12 | `2fa5374` | uploaded with `tools/workshop.py` at the user's go-ahead of that day, from `origin/release/1.13`; the published file agrees with the release folder file for file |
 | 2026-12-07 04:03 | 1.15.1 | `f1957a4` | User-authorized upload after the five-build reload matrix and full release suite. The public download matched the tested release folder file for file. |
+| 2026-12-13 02:55 | 1.15.2 | `5ac041b` | User-authorized Moono update. The public download matched the release folder after all six builds passed the save/reload matrix. |
 
 The first four were uploaded by the user with Klei's uploader; this project's
 record does not say how 1.12.2.3 and 1.13.3 were uploaded (1.13.3 went up
