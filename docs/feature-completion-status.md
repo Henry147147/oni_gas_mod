@@ -1,6 +1,6 @@
 # Feature completion work
 
-**[1.15.3 performance candidate](playtest-1.15.3.md).** The November 22 replay at current defaults takes 14% less time per simulation tick on four cores and about 6% less on twelve. Solver arithmetic and saves are unchanged. The Workshop still serves 1.15.2.
+**[1.15.3 performance candidate](playtest-1.15.3.md).** On the November 22 colony at current defaults, simulation ticks took 14% less time on four cores and about 6% less on twelve. The Windows game under Proton with the original save settings advanced 7.2% faster while frame rate fell from 51 to 48 FPS. The private package preserves solver arithmetic and the save format. An [industrial replay crash and a separate state mismatch](playtest-1.15.3.md#patch-checks-and-open-issues) remain unexplained.
 
 **1.15.2 is live on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842047795).** It adds ONI 766861 support for Moono v2026.12.10.01 on Linux and Windows. Steam served the tested package at 2026-12-13 02:55:20 UTC. [Release verification](game-update-resilience.md#1152-release-verification).
 
