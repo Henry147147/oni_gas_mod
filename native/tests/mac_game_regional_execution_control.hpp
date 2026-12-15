@@ -102,6 +102,32 @@ inline void regional_execution_control() {
     }
     auto all=four;all.pop_back();const auto d=many.plan(all,6);
     check(d.parallel.size()==3 && d.residual_threads==0 && sound(d,all,6),"Regions without a residual did not use the whole budget");}
+  // Lots of small rooms can outweigh the region with its own workers.
+  // Include one-block rooms in the queue cost and leave sleeping rooms out.
+  {History rooms;
+    std::vector<k::RegionExecutionWork> items{{left,.2,8}};
+    rooms.costs[left]={40/.2,2};
+    for(std::size_t i=0;i<12;++i) {
+      items.push_back({{10+i,64,17},.2,1});
+      rooms.costs[items.back().key]={8/.2,2};
+    }
+    check(rooms.plan(items,3).parallel.empty(),"Oversubscribed room queue lost the shared pool");
+    const auto four=rooms.plan(items,4);
+    check(four.threads_of(0)==2 && four.residual_threads==2,"One worker was left with the small rooms");
+    for(std::size_t i=1;i<items.size();++i)rooms.costs[items[i].key]={2/.2,2};
+    check(rooms.plan(items,4).threads_of(0)==3,"A light queue took a worker from the dominant region");
+    for(std::size_t i=1;i<items.size();++i)rooms.costs[items[i].key]={8/.2,2};
+    items.push_back({right,.2,8});rooms.costs[right]={30/.2,2};
+    const auto five=rooms.plan(items,5);
+    check(five.threads_of(0)==2 && !five.threads_of(items.size()-1) && five.residual_threads==3,
+          "A second worker pair starved the shared pool");
+    for(auto& item:items)if(item.maximum_threads==1)item.seconds=0;
+    check(rooms.plan(items,4).parallel.size()==2,"Sleeping rooms reserved workers");
+    rooms.selected[left]=History::probe_interval;
+    items[1].seconds=.2;
+    const auto probe=rooms.plan(items,4);
+    check(probe.probe_region==0 && probe.residual_threads==2,"Serial probe was missing from shared work");
+  }
   h.costs[right].serial_ms_per_second=10/.2;
   while(h.selected.at(left)<History::probe_interval)h.committed(work,parallel,h.plan(work,12));
   auto held_work=work;for(auto& item:held_work)item.seconds=0;
@@ -171,6 +197,20 @@ inline void regional_execution_control() {
   const auto make_tick=[&](const MacGrid& g,unsigned workers,std::shared_ptr<k::RegionalExecutionHistory> history={}) {
     return std::make_unique<k::RegionalTick>(g,species,std::vector<k::PhasePair>{},workers,cfg,true,true,true,1e-6,std::move(history));
   };
+  // A room completely inside another region's bounding box. Hold the
+  // inner room still while its neighbour advances. Both momentum fields
+  // inside it must survive the outer region's extraction and merge.
+  {
+    auto nested=grid;
+    for(std::size_t y=99;y<=129;++y)for(std::size_t x=3;x<=10;++x)
+      if(x==3 || x==10 || y==99 || y==129)nested.walls[x+y*nested.width]=1;
+    auto state=state_of(nested);
+    std::vector<double> due(nested.walls.size(),.02);
+    for(std::size_t y=100;y<129;++y)for(std::size_t x=4;x<10;++x)due[x+y*nested.width]=0;
+    const auto after=make_tick(nested,4)->advance(state,.02,0,1e-11,{},65536,due).state;
+    check(after.jx[nested.x_face(5,100)]==.01 && after.jy[nested.y_face(8,128)]==-.02,
+          "An overlapping region overwrote a sleeping room's momentum");
+  }
   const double dt=.02;const auto initial=state_of(grid);auto serial_tick=make_tick(grid,1);
   const auto expected=serial_tick->advance(initial,dt,0,1e-11).state;
   const auto next_expected=serial_tick->advance(expected,dt,0,1e-11).state;

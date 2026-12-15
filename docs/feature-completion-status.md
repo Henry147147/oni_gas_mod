@@ -1,5 +1,7 @@
 # Feature completion work
 
+**[1.15.3 performance candidate](playtest-1.15.3.md).** The November 22 replay at current defaults takes 14% less time per simulation tick on four cores and about 6% less on twelve. Solver arithmetic and saves are unchanged. The Workshop still serves 1.15.2.
+
 **1.15.2 is live on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842047795).** It adds ONI 766861 support for Moono v2026.12.10.01 on Linux and Windows. Steam served the tested package at 2026-12-13 02:55:20 UTC. [Release verification](game-update-resilience.md#1152-release-verification).
 
 **1.15.1.** Steam’s download matched the tested release folder file for file on 2026-12-07 at 04:03 UTC. This release adds [ONI 766087](game-update-resilience.md#build-766087-2026-12-03) to the four earlier supported builds and ships the Rephysicalized and Moono support developed for 1.15.0.

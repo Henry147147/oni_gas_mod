@@ -71,12 +71,37 @@ class RegionalTick {
     return x?source.x_face(r.x+f%r.box.x_width(),r.y+f/r.box.x_width()):
              source.y_face(r.x+f%r.box.width,r.y+f/r.box.width);
   }
-  bool belongs(std::size_t cell,std::size_t region) const {
-    return cell!=ma::experimental::mac_kernel::none && topology.labels[cell]==region;
+  // A region's box can be mostly walls. Walk the local and global rows
+  // together on both copies, avoiding a division and a topology lookup
+  // for every face. A face belongs to the region iff either adjacent cell
+  // is fluid in its local wall mask. Closed internal faces still belong.
+  template<class F>
+  void owned_faces(const Region& r,bool x,F copy) const {
+    const auto stride=x?source.x_width():source.width;
+    const auto w=r.box.width,h=r.box.height;
+    const auto width=x?r.box.x_width():w,height=x?h:r.box.y_height();
+    for(std::size_t y=0;y<height;++y) {
+      const auto global=(r.y+y)*stride+r.x;
+      for(std::size_t col=0;col<width;++col) {
+        const auto i=y*w+col;
+        const bool low=x?(col && !r.box.walls[i-1]):(y && !r.box.walls[i-w]);
+        const bool high=x?(col<w && !r.box.walls[i]):(y<h && !r.box.walls[i]);
+        if(low || high)copy(y*width+col,global+col);
+      }
+    }
+  }
+  std::vector<std::uint8_t> local_mask(const Region& r,std::span<const std::uint8_t> mask) const {
+    if(mask.empty())return {};
+    std::vector<std::uint8_t> local(r.box.walls.size());
+    for(std::size_t y=0;y<r.box.height;++y)
+      std::copy_n(mask.data()+(r.y+y)*source.width+r.x,r.box.width,local.data()+y*r.box.width);
+    return local;
   }
   State extract(const State& initial,std::size_t id) const {
     const auto& r=regions[id];State local;
     local.energy.resize(r.box.walls.size());
+    local.masses.offsets.reserve(r.box.walls.size()+1);
+    local.passives.offsets.reserve(r.box.walls.size()+1);
     for(std::size_t i=0;i<r.box.walls.size();++i) {
       local.masses.offsets.push_back(local.masses.mass.size());
       local.passives.offsets.push_back(local.passives.mass.size());
@@ -95,11 +120,7 @@ class RegionalTick {
     local.jx.resize(r.box.x_width()*r.box.height);local.jy.resize(r.box.width*r.box.y_height());
     for(const bool x:{true,false}) {
       auto& field=x?local.jx:local.jy;const auto& original=x?initial.jx:initial.jy;
-      const auto& left=x?grid.xl:grid.yl;const auto& right=x?grid.xr:grid.yr;
-      for(std::size_t f=0;f<field.size();++f) {
-        const auto gf=global_face(r,x,f);
-        if(belongs(left[gf],id)||belongs(right[gf],id))field[f]=original[gf];
-      }
+      owned_faces(r,x,[&](std::size_t f,std::size_t gf){field[f]=original[gf];});
     }
     return local;
   }
@@ -296,8 +317,7 @@ private:
       const auto started=std::chrono::steady_clock::now();
       try {
         auto& r=regions[id];auto state=extract(initial,id);
-        std::vector<std::uint8_t> local_blocked;
-        if(!blocked.empty()) {local_blocked.resize(r.box.walls.size());for(std::size_t i=0;i<local_blocked.size();++i)local_blocked[i]=blocked[global_cell(r,i)];}
+        const auto local_blocked=local_mask(r,blocked);
         try {
           if(reject_log::level())reject_log::region={r.x,r.y,static_cast<std::size_t>(r.box.width),static_cast<std::size_t>(source.width)};
           // A sleeping region needs no solver workspace. Each stepped region
@@ -305,9 +325,7 @@ private:
           const bool parallel=execution.threads_of(id)!=0;
           if (!parallel && !r.tick) r.tick=make_tick(r,1);
           auto& tick=parallel?*parallel_ticks.at(id):*r.tick;
-          std::vector<std::uint8_t> local_sinks;
-          if(sink_speed>0) {local_sinks.resize(r.box.walls.size());for(std::size_t i=0;i<local_sinks.size();++i)local_sinks[i]=sink_cells[global_cell(r,i)];}
-          tick.set_sinks(std::move(local_sinks),sink_speed);
+          tick.set_sinks(sink_speed>0?local_mask(r,sink_cells):std::vector<std::uint8_t>{},sink_speed);
           std::vector<FaceForce> local_forces;
           if(!region_forces.empty())for(const auto& [index,force]:region_forces[id])local_forces.push_back(force);
           tick.set_face_forces(std::move(local_forces));
@@ -413,8 +431,7 @@ private:
       }
       for(const bool x:{true,false}) {
         const auto& field=x?next.state.jx:next.state.jy;auto& global=x?out.state.jx:out.state.jy;
-        const auto& left=x?grid.xl:grid.yl;const auto& right=x?grid.xr:grid.yr;
-        for(std::size_t f=0;f<field.size();++f) {const auto g=global_face(r,x,f);if(belongs(left[g],id)||belongs(right[g],id))global[g]=field[f];}
+        owned_faces(r,x,[&](std::size_t f,std::size_t g){global[g]=field[f];});
       }
     });
     merge_ms=lap();

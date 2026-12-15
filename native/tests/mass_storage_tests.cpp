@@ -232,6 +232,29 @@ void concurrent_independent_copies() {
     check(valid.load() && bits(frozen) == before, "independent concurrent copies share writes");
 }
 
+void concurrent_zero_snapshots() {
+    // Keep a worker's snapshot after that thread exits. Other workers
+    // insert new species counts and thaw their own copies concurrently.
+    MassStorage saved;
+    std::thread creator([&] { saved = MassStorage(81, 0.); });
+    creator.join();
+    const auto* data = read(saved).data();
+    std::atomic<bool> valid{true};
+    std::vector<std::thread> workers;
+    for (unsigned worker = 0; worker < 8; ++worker) workers.emplace_back([&, worker] {
+        for (unsigned i = 0; i < 32; ++i) {
+            MassStorage other(128 + worker * 32 + i, 0.);
+            auto copy = saved.immutable_snapshot_copy();
+            if (read(copy).data() != data || read(other).back() != 0.) valid.store(false);
+            copy[0] = 1.;
+            if (read(saved)[0] != 0. || read(copy).data() == data) valid.store(false);
+        }
+    });
+    for (auto& worker : workers) worker.join();
+    check(valid.load() && saved.size() == 81 && read(saved).data() == data,
+          "zero storage changed after thread exit, cache growth or mutation");
+}
+
 void no_parent_retention() {
     struct Parent { MassStorage values{fixture()}; };
     auto parent = std::make_shared<Parent>();
@@ -352,6 +375,7 @@ int main() {
         zeros_compaction_swap_moves();
         allocation_refusal();
         concurrent_independent_copies();
+        concurrent_zero_snapshots();
         no_parent_retention();
         alternative_transitions();
         uncached_zero_assignment_refusal();

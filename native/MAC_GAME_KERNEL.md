@@ -2183,23 +2183,31 @@ nonsaved execution history:
   20 ms of predicted serial work for the requested interval; a selected
   region stays a candidate down to 15 ms. Costs scale with the due duration,
   so a held region cannot borrow a cadence or force physical work.
-- The budget is the configured worker count. One worker is kept for all
-  other regions when there are any; the rest is divided among the
-  candidates by their predicted work: each starts with two, and every
-  further worker goes to the candidate with the most predicted work per
-  worker that can still take one (the costlier on a tie), at most four
-  workers each and never more than a region has row blocks. Workers no
-  candidate can take join the residual pool. When the budget cannot give
-  every candidate two workers, the cheapest candidates wait on the
-  residual workers. Budgets of one and two keep the original dispatch.
+- The budget is the configured worker count. Starting with the costliest
+  regions, give each two workers and leave at least one for any other rooms.
+  Since 1.15.3 the scheduler sums the measured work on that shared queue,
+  including single-block rooms, serial probes and candidates without their
+  own workers. If the queue per worker exceeds the largest candidate's
+  serial cost, move the cheapest candidate back to the queue and try again.
+  The last pair stays together up to twice that cost to limit switching
+  between serial and parallel work on small CPUs.
+- Divide spare workers by predicted work per worker, including the shared
+  queue when it has more jobs than workers. Against that queue, count the
+  first worker inside a region at full throughput and each extra worker at
+  half throughput because parts of the solve are serial. Between regions
+  compare work per allocated worker as before. Ties favour the costlier region.
+  A region gets at most four workers by default and never more than its row
+  blocks. Workers left over join the queue. Budgets of one and two keep the
+  original dispatch.
 - A new region starts on a residual worker until it has two serial samples.
   An edited region can keep its measurements if its global representative
   stays the same and its cell count changes by at most 1/256 of the previous
   count. Larger changes restart sampling.
-- After 16 selected intervals a region runs serially once so that its cost
+- After 64 selected intervals a region runs serially once so that its cost
   is measured again. At most one region does so in an interval, the one that
-  has waited longest; the others keep their workers. Paused regions neither
-  run nor age.
+  has waited longest. Paused regions neither run nor age. This used to be
+  every 16 selected intervals. A large room now pays for fewer single-worker
+  measurements at the cost of a slower response to changes in its workload.
 - Successful regional audits alone commit samples; errors and invalid
   measurements do not change the history.
 

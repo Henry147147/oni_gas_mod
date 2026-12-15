@@ -72,7 +72,7 @@ public:
   // stays while it has three quarters of it.
   static constexpr double minimum_work_ms=20;
   static constexpr double retained_work_ms=15;
-  static constexpr unsigned probe_interval=16;
+  static constexpr unsigned probe_interval=64;
   // The most inner workers a region gets: more bought nothing on the
   // measured colonies (MAC_GAME_KERNEL.md, regional execution).
   static constexpr unsigned maximum_inner_threads=4;
@@ -110,19 +110,16 @@ public:
     std::erase_if(costs,[&](const auto& entry){return !live.contains(entry.first);});
     std::erase_if(selected,[&](const auto& entry){return !live.contains(entry.first);});
   }
-  // Every region with enough measured serial work gets workers of its own:
-  // the budget, less one worker for the other regions when there are any, is
-  // divided among them, at most `maximum_inner_threads` each and never more
-  // than a region has row blocks. Each starts with two; every further worker
-  // goes to the region with the most predicted work per worker that can
-  // still take one (the costlier region on a tie), so the costliest region,
-  // which bounds the interval, gets the most. When the budget cannot give
-  // each two workers, the cheapest wait their turn on the residual workers.
+  // Admit costly regions first, reserving capacity for the shared queue.
+  // Each gets at least two workers and at most its row-block count and
+  // inner_limit(). Spare workers go where the predicted work per worker
+  // is greatest, with the costlier region winning ties.
   [[nodiscard]] RegionExecutionDecision plan(std::span<const RegionExecutionWork> work,unsigned budget) const {
     RegionExecutionDecision result;
     if(budget<=2 || work.size()<=1)return result;
     result.reason=RegionExecutionReason::held;
     struct Candidate {std::size_t region;double predicted;};
+    double total_work=0;
     std::vector<Candidate> candidates;std::size_t stepped=0;bool unknown=false;
     for(std::size_t i=0;i<work.size();++i) {
       const auto& item=work[i];if(item.seconds==0)continue;
@@ -134,6 +131,7 @@ public:
       if(known==costs.end() || known->second.samples<2){unknown=true;continue;}
       const double predicted=known->second.serial_ms_per_second*item.seconds;
       if(!std::isfinite(predicted) || predicted<0){unknown=true;continue;}
+      total_work+=predicted;
       if(item.maximum_threads<2)continue;
       if(predicted>=(selected.contains(item.key)?retained_work_ms:minimum_work_ms))candidates.push_back({i,predicted});
     }
@@ -151,22 +149,46 @@ public:
       std::erase_if(candidates,[&](const Candidate& c){return c.region==*probe;});
       result.probe_region=probe;
     }
-    // Two workers a region at least; the residual regions keep one worker.
+    // Give the other regions enough workers to run beside the largest
+    // region. A queue of individually cheap rooms, a serial probe and any
+    // large regions that missed admission all compete for the same pool.
+    // Drop the cheapest candidate if that pool would have more than the
+    // largest region's serial work per worker. Keep the first pair together
+    // on small budgets unless the queue per worker costs more than twice as much.
     std::size_t count=candidates.size();
-    const auto residual_needed=[&](std::size_t parallel){return stepped>parallel?1U:0U;};
-    while(count>0 && budget<residual_needed(count)+2*count)--count;
+    double residual=total_work;
+    for(const auto& c:candidates)residual-=c.predicted;
+    while(count>0) {
+      if(2*count<=budget) {
+        const auto available=budget-2*static_cast<unsigned>(count);
+        if(stepped==count || (available>0 &&
+           residual<=candidates.front().predicted*available*(count==1?2:1)))break;
+      }
+      residual+=candidates[--count].predicted;
+    }
     if(count==0) {
       result.reason=probe?RegionExecutionReason::serial_probe:RegionExecutionReason::serial_budget;return result;
     }
     std::vector<unsigned> threads(count,2);
-    unsigned spare=budget-residual_needed(count)-2*static_cast<unsigned>(count);
+    unsigned remaining=stepped>count?1U:0U;
+    unsigned spare=budget-remaining-2*static_cast<unsigned>(count);
     const auto cap=[&](std::size_t c){return std::min(inner_limit(),work[candidates[c].region].maximum_threads);};
     while(spare>0) {
       std::optional<std::size_t> best;
       for(std::size_t c=0;c<count;++c)
         if(threads[c]<cap(c) && (!best || candidates[c].predicted*threads[*best]>candidates[*best].predicted*threads[c]))best=c;
       if(!best)break;
-      ++threads[*best];--spare;
+      // The queue starts independent rooms. Inside one region several
+      // stages are serial, so credit each additional worker with half a
+      // worker's throughput when comparing against the queue. Assuming
+      // perfect scaling took a worker from the industrial colony's one
+      // big room even while it was already the slowest job.
+      const double capacity=1+.5*(threads[*best]-1);
+      if(remaining<stepped-count && residual*capacity>candidates[*best].predicted*remaining)
+        ++remaining;
+      else
+        ++threads[*best];
+      --spare;
     }
     unsigned used=0;
     for(std::size_t c=0;c<count;++c) {

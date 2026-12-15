@@ -16,7 +16,7 @@ namespace ma {
 // owned bytes. Shared storage never retains a world or containing object.
 class MassStorage {
     using Vector = std::vector<double>;
-    struct ZeroShared { std::shared_ptr<const Vector> values; };
+    struct ZeroShared { const Vector* values; };
     struct FrozenShared { std::shared_ptr<const Vector> values; };
     using Storage = std::variant<Vector, ZeroShared, FrozenShared>;
     Storage storage_;
@@ -32,17 +32,19 @@ class MassStorage {
     static bool positive_zero(double value) noexcept {
         return std::bit_cast<std::uint64_t>(value) == 0;
     }
-    static std::shared_ptr<const Vector> zeros(std::size_t count) {
-        if (count == 0) return {};
-        thread_local std::shared_ptr<const Vector> recent;
+    // The zero table owns one immutable vector per species count. Map
+    // insertion never invalidates a pointer and entries are never erased.
+    // Copying empty cells across workers must not update a single shared
+    // reference count for the entire colony.
+    static const Vector* zeros(std::size_t count) {
+        if (count == 0) return nullptr;
+        thread_local const Vector* recent = nullptr;
         if (recent && recent->size() == count) return recent;
         static std::mutex mutex;
-        static std::map<std::size_t, std::shared_ptr<const Vector>> cache;
+        static std::map<std::size_t, Vector> cache;
         std::lock_guard lock(mutex);
-        auto& entry = cache[count];
-        if (!entry) entry = std::make_shared<const Vector>(count, 0.0);
-        recent = entry;
-        return entry;
+        recent = &cache.try_emplace(count, count, 0.0).first->second;
+        return recent;
     }
     [[nodiscard]] const Vector& read() const noexcept {
         switch (storage_.index()) {
@@ -167,7 +169,7 @@ public:
     void assign(size_type count, double value) {
         if (positive_zero(value)) {
             auto zero = zeros(count);
-            if (zero) storage_.emplace<ZeroShared>(ZeroShared{std::move(zero)});
+            if (zero) storage_.emplace<ZeroShared>(ZeroShared{zero});
             else storage_.emplace<Vector>();
         } else if (auto* owned = std::get_if<Vector>(&storage_)) owned->assign(count, value);
         else {
