@@ -40,10 +40,17 @@ class MassStorage {
         if (count == 0) return nullptr;
         thread_local const Vector* recent = nullptr;
         if (recent && recent->size() == count) return recent;
-        static std::mutex mutex;
-        static std::map<std::size_t, Vector> cache;
-        std::lock_guard lock(mutex);
-        recent = &cache.try_emplace(count, count, 0.0).first->second;
+        // A snapshot can be read by a static destructor registered before
+        // the first call to zeros(). Keep this table alive through process
+        // teardown, including its lock for late insertions. It holds only
+        // zero vectors, never worlds, snapshots or worker state.
+        struct Table {
+            std::mutex mutex;
+            std::map<std::size_t, Vector> entries;
+        };
+        static auto* const table = new Table;
+        std::lock_guard lock(table->mutex);
+        recent = &table->entries.try_emplace(count, count, 0.0).first->second;
         return recent;
     }
     [[nodiscard]] const Vector& read() const noexcept {

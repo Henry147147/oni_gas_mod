@@ -368,8 +368,20 @@ void uncached_zero_assignment_refusal() {
     check(read(target).data() == pointer && target.capacity() == capacity, "positive-zero refusal replaced owned storage");
 }
 
+// Register the reader before the first zero vector is created. A table
+// destroyed at exit would release the vector before this reader runs.
+struct ExitReader {
+    MassStorage snapshot;
+    ~ExitReader() {
+        const auto& v = read(snapshot);
+        if (v.size() != 42 || v.front() != 0. || v.back() != 0.) std::abort();
+    }
+};
+
 int main() {
     try {
+        static ExitReader reader;
+        reader.snapshot = MassStorage(42).immutable_snapshot_copy();
         retained_reference_and_reuse();
         mutation_families();
         zeros_compaction_swap_moves();
