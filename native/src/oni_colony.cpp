@@ -4,6 +4,7 @@
 #include "oni_windows_lifecycle_trace.hpp"
 #include "mac_kernel_detail.hpp"
 #include "mac_phase_flow.hpp"
+#include "mac_game/activity.hpp"
 #include "mac_game/reject_log.hpp"
 #include "mac_game_bridge.hpp"
 #include "oni_catalogue.hpp"
@@ -914,10 +915,8 @@ bool same_projected_cell(const MacMaterialCell& a, const MacMaterialCell& b) noe
     if (!bits(a.mixture.energy, b.mixture.energy)) return false;
     const auto& x = a.mixture.masses; const auto& y = b.mixture.masses;
     if (x.size() != y.size()) return false;
-    if (!x.implicit_zero() && !y.implicit_zero()) {
-        const auto& u = static_cast<const std::vector<double>&>(x); const auto& v = static_cast<const std::vector<double>&>(y);
-        if (std::memcmp(u.data(), v.data(), u.size() * sizeof(double)) != 0) return false;
-    } else for (std::size_t k = 0; k < x.size(); ++k) if (!bits(x[k], y[k])) return false;
+    // Immutable zero and frozen snapshots can already share the same bytes.
+    if (x.data() != y.data() && !x.empty() && std::memcmp(x.data(), y.data(), x.size() * sizeof(double)) != 0) return false;
     if (a.passive_quantities.size() != b.passive_quantities.size()) return false;
     for (std::size_t q = 0; q < a.passive_quantities.size(); ++q)
         if (a.passive_quantities[q].identity != b.passive_quantities[q].identity ||
@@ -981,11 +980,7 @@ Projection project(const Session& s, const MacClosedWorld& w) {
             std::memcmp(st.occupied_volumes_m3.data() + first, ps.occupied_volumes_m3.data() + first, (last - first) * sizeof(double)) != 0) return false;
         std::copy(previous->views.begin() + static_cast<std::ptrdiff_t>(first), previous->views.begin() + static_cast<std::ptrdiff_t>(last),
                   views.begin() + static_cast<std::ptrdiff_t>(first));
-        const auto part_start = previous->block_parts[block];
-        block_parts[block].assign(previous->parts.begin() + part_start, previous->parts.begin() + previous->block_parts[block + 1]);
-        auto& readings = block_readings[block];
-        readings.assign(previous->readings.begin() + previous->block_readings[block], previous->readings.begin() + previous->block_readings[block + 1]);
-        for (auto& r : readings) r.first_constituent -= part_start;
+        // Keep the previous ranges intact until the join knows their new offsets.
         reused[block] = 1;
         return true;
     };
@@ -1020,7 +1015,7 @@ Projection project(const Session& s, const MacClosedWorld& w) {
         if (st.grid.walls[i]) return;
         v.flags = MA_ONI_COLONY_VIEW_OWNED; v.element_index = s.config.vacuum_index;
         const auto& m = st.cells[i].mixture;
-        if (!(m.mass() > 0)) return;
+        if (m.masses.implicit_zero() || !(m.mass() > 0)) return;
         // One reading per worker thread, its storage reused cell to cell.
         thread_local experimental::ReferenceEquilibriumState scratch;
         const experimental::ReferenceEquilibriumState* evaluated = nullptr;
@@ -1033,11 +1028,19 @@ Projection project(const Session& s, const MacClosedWorld& w) {
         catch (const std::exception&) { if (w.settings().numerical_kernel==MacNumericalKernel::game || !fallback) throw; v = previous->views[i]; return; }
         if (!std::isfinite(evaluated->temperature_k)) { if (!fallback) throw std::runtime_error("A cell reads a non-finite temperature"); v = previous->views[i]; return; }
         const auto& reading = *evaluated;
+        auto& parts = block_parts[block];
+        MAOniColonyReading r{};
+        r.first_constituent = static_cast<std::uint32_t>(parts.size());
+        const auto* masses = m.masses.data();
         double gas = 0, liquid = 0, best_gas = 0, best_liquid = 0; std::size_t gas_k = 0, liquid_k = 0;
         for (std::size_t k = 0; k < registry.size(); ++k) {
-            const double mass = m.masses[k]; if (mass == 0) continue;
+            const double mass = masses[k]; if (mass == 0) continue;
             if (registry[k].phase == Phase::gas) { gas += mass; if (mass > best_gas) { best_gas = mass; gas_k = k; } }
             else { liquid += mass; if (mass > best_liquid) { best_liquid = mass; liquid_k = k; } }
+            if (mass > 0) {
+                parts.push_back({static_cast<std::uint32_t>(k), 0, mass, reading.partial_volumes_m3[k]});
+                if (!c.materials[k].game.gas) r.liquid_volume_m3 += reading.partial_volumes_m3[k];
+            }
         }
         // By the share alone, on the view's own binary32 value; shown_phase_by_support
         // below then settles the small liquids beside gas.
@@ -1054,16 +1057,9 @@ Projection project(const Session& s, const MacClosedWorld& w) {
         const auto germ = dominant_germ(st.cells[i].passive_quantities);
         v.disease = germ.first; v.disease_count = germ.second;
         // A cell without a reading (refused above) keeps its vanilla presentation.
-        auto& parts = block_parts[block];
-        MAOniColonyReading r{};
         r.public_cell = static_cast<std::uint32_t>((geometry.offset_x + i % geometry.width) + (geometry.offset_y + i / geometry.width) * geometry.grid_width);
-        r.first_constituent = static_cast<std::uint32_t>(parts.size());
         r.temperature_k = reading.temperature_k; r.mechanical_pressure_pa = reading.mechanical_pressure_pa; r.gas_pressure_pa = reading.gas_pressure_pa;
         r.internal_energy_j = m.energy; r.occupied_volume_m3 = mac_material_volume(st, i);
-        for (std::size_t k = 0; k < m.masses.size(); ++k) if (m.masses[k] > 0) {
-            parts.push_back({static_cast<std::uint32_t>(k), 0, m.masses[k], reading.partial_volumes_m3[k]});
-            if (!c.materials[k].game.gas) r.liquid_volume_m3 += reading.partial_volumes_m3[k];
-        }
         r.constituents = static_cast<std::uint32_t>(parts.size()) - r.first_constituent;
         block_readings[block].push_back(r);
     };
@@ -1072,7 +1068,11 @@ Projection project(const Session& s, const MacClosedWorld& w) {
         std::max<std::size_t>(1, blocks / options.minimum_blocks_per_thread)));
     out.setup_ms = lap_ms();
     mac_kernel::pool_for(threads).run(blocks, [&](std::size_t block) {
-        if (reuse && reuse_block(block)) return;
+        if (reuse) {
+            if (reuse_block(block)) return;
+            block_readings[block].reserve(previous->block_readings[block + 1] - previous->block_readings[block]);
+            block_parts[block].reserve(previous->block_parts[block + 1] - previous->block_parts[block]);
+        }
         std::size_t at = reuse ? previous->block_readings[block] : 0;
         for (std::size_t i = block * block_size; i < std::min(st.cells.size(), (block + 1) * block_size); ++i)
             if (!reuse || !reuse_cell(i, block, at)) project_cell(i, block);
@@ -1112,8 +1112,10 @@ Projection project(const Session& s, const MacClosedWorld& w) {
     // place found first, then each block copied into it on the pool.
     std::vector<std::size_t> reading_start(blocks + 1), part_start(blocks + 1);
     for (std::size_t b = 0; b < blocks; ++b) {
-        reading_start[b + 1] = reading_start[b] + block_readings[b].size();
-        part_start[b + 1] = part_start[b] + block_parts[b].size();
+        reading_start[b + 1] = reading_start[b] + (reused[b] ?
+            previous->block_readings[b + 1] - previous->block_readings[b] : block_readings[b].size());
+        part_start[b + 1] = part_start[b] + (reused[b] ?
+            previous->block_parts[b + 1] - previous->block_parts[b] : block_parts[b].size());
     }
     out.readings.resize(reading_start[blocks]); out.parts.resize(part_start[blocks]);
     out.block_readings.resize(blocks + 1); out.block_parts.resize(blocks + 1);
@@ -1121,10 +1123,16 @@ Projection project(const Session& s, const MacClosedWorld& w) {
         out.block_readings[b] = static_cast<std::uint32_t>(reading_start[b]); out.block_parts[b] = static_cast<std::uint32_t>(part_start[b]);
     }
     mac_kernel::pool_for(threads).run(blocks, [&](std::size_t b) {
-        const auto offset = static_cast<std::uint32_t>(part_start[b]);
+        std::span<const MAOniColonyReading> readings = block_readings[b];
+        std::span<const MAOniColonyConstituent> parts = block_parts[b];
+        const auto base = reused[b] ? previous->block_parts[b] : 0U;
+        if (reused[b]) {
+            readings = std::span(previous->readings).subspan(previous->block_readings[b], reading_start[b + 1] - reading_start[b]);
+            parts = std::span(previous->parts).subspan(base, part_start[b + 1] - part_start[b]);
+        }
         auto at = out.readings.begin() + static_cast<std::ptrdiff_t>(reading_start[b]);
-        for (auto r : block_readings[b]) { r.first_constituent += offset; *at++ = r; }
-        std::copy(block_parts[b].begin(), block_parts[b].end(), out.parts.begin() + static_cast<std::ptrdiff_t>(part_start[b]));
+        for (auto r : readings) { r.first_constituent = r.first_constituent - base + out.block_parts[b]; *at++ = r; }
+        std::copy(parts.begin(), parts.end(), out.parts.begin() + static_cast<std::ptrdiff_t>(part_start[b]));
     });
     out.blocks = blocks; for (const auto r : reused) out.reused_blocks += r;
     for (const auto n : reused_cells) out.reused_cells += n;
@@ -5827,7 +5835,28 @@ std::vector<std::uint8_t> checkpoint() {
         }
         std::sort(touches.begin(),touches.end());touches.erase(std::unique(touches.begin(),touches.end()),touches.end());cells(touches);
     }
-    const auto image = s.world->checkpoint();
+    std::vector<std::uint8_t> image;
+    try { image = s.world->checkpoint(); }
+    catch (const std::invalid_argument& error) {
+        // Keep the rejected world untouched. Report the first bad clock
+        // while the save still holds the owner lock and its exact snapshot.
+        if (std::strcmp(error.what(), "Invalid saved game activity clock") != 0) throw;
+        const auto clocks = s.world->game_activity();
+        const auto& walls = s.world->state().grid.walls;
+        const auto now = s.world->time_s();
+        for (std::size_t i = 0; i < clocks.size(); ++i) {
+            const auto& c = clocks[i];
+            if (experimental::game_kernel::valid_activity_clock(c, now, !walls[i])) continue;
+            char detail[384];
+            std::snprintf(detail, sizeof detail,
+                "%s at (%zu,%zu) frame %llu: time %a last %a pending %a next %a actors %d wall %u",
+                error.what(), s.config.offset_x + i % s.config.width, s.config.offset_y + i / s.config.width,
+                static_cast<unsigned long long>(s.status.completed_frames), now, c.last_activity_s,
+                c.pending_s, c.next_remote_s, static_cast<int>(c.actors), static_cast<unsigned>(walls[i]));
+            throw std::invalid_argument(detail);
+        }
+        throw;
+    }
     w.u64(image.size()); w.raw(image.data(), image.size());
     const auto digest = hash_memory(w.bytes.data(), w.bytes.size());
     w.raw(digest.data(), digest.size());

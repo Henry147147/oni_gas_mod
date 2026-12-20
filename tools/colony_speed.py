@@ -4,6 +4,8 @@
 Runs `ma_colony_benchmark` on generated late-game colonies and on private
 captures of real colonies, and reports the owner's frame time, what the flow
 stage's regions cost and an estimate of the game speed that frame time allows.
+The owner timer stops before projection. Wall time also includes preparing
+and publishing cell readings and the benchmark's per-frame adapter work.
 No game process is involved.
 
   tools/run_locked.sh high python3 tools/colony_speed.py --build build-production
@@ -180,7 +182,15 @@ def row(case: str, result: dict) -> dict:
         'speed': estimate.get('game_per_real_mean', 0.0), 'speed_p95_frame': estimate.get('game_per_real_p95_frame', 0.0),
         'budget_ms': estimate.get('owner_ms_budget_for_3x', 0.0),
     }
-    for key in ('owner_ms', 'owner_p95_ms', 'speed', 'speed_p95_frame'):
+    # Keep the established owner timing and speed comparison. Show the
+    # separate end-to-end measurement when the benchmark provides it.
+    for source, field, key in ((result, 'replay_wall_ms' if 'replay_wall_ms' in result else 'frame_ms', 'wall_ms'),
+                               (result['stage_ms'], 'ledger_and_projection', 'ledger_and_projection_ms')):
+        if field in source:
+            values[key] = source[field]['mean']
+    for key in ('owner_ms', 'owner_p95_ms', 'speed', 'speed_p95_frame', 'wall_ms', 'ledger_and_projection_ms'):
+        if key not in values:
+            continue
         value = values[key]
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
             raise ValueError(f'{case}: invalid {key}')
@@ -208,10 +218,13 @@ def validate_estimate(case: str, result: dict) -> None:
 
 
 def table(rows: list[dict]) -> str:
-    lines = ['case                 owner ms  (p95)   flow  slowest region (intervals)  all regions  est. speed (p95 frame)',
-             '-' * 104]
+    header = 'case                 owner ms  (p95)   flow  ledger+proj  wall ms  slowest region (intervals)  all regions  est. speed (p95 frame)'
+    lines = [header, '-' * len(header)]
     for r in rows:
+        ledger = f"{r['ledger_and_projection_ms']:.2f}" if 'ledger_and_projection_ms' in r else '-'
+        wall = f"{r['wall_ms']:.1f}" if 'wall_ms' in r else '-'
         lines.append(f"{r['case']:<20} {r['owner_ms']:>8.1f} {r['owner_p95_ms']:>6.1f} {r['flow_ms']:>6.1f} "
+                     f"{ledger:>12} {wall:>8} "
                      f"{r['slowest_region_ms']:>15.1f} ({r['worst_region_intervals']:>5.1f}) {r['all_regions_ms']:>12.1f} "
                      f"{r['speed']:>10.2f}x ({r['speed_p95_frame']:.2f}x)" + ('  FAULTED' if r['faulted'] else ''))
     return '\n'.join(lines)

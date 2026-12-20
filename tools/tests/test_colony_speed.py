@@ -187,6 +187,19 @@ class ReportTests(unittest.TestCase):
                          (50.0, 60.0, 40.0, 20.0, 2.0, 2.6))
         self.assertIn('late-base', speed.table([r]))
 
+    def test_wall_time_includes_projection_without_changing_the_owner_estimate(self):
+        for field in ('replay_wall_ms', 'frame_ms'):
+            measured = result()
+            measured[field] = {'mean': 57.8}
+            measured['stage_ms']['ledger_and_projection'] = {'mean': 4.25}
+            r = speed.row('colony', measured)
+            self.assertEqual((r['wall_ms'], r['ledger_and_projection_ms'], r['owner_ms'], r['speed']),
+                             (57.8, 4.25, 50.0, 2.6))
+            self.assertIn('4.25     57.8', speed.table([r]))
+            measured[field]['mean'] = math.inf
+            with self.assertRaisesRegex(ValueError, 'invalid wall_ms'):
+                speed.row('colony', measured)
+
     def test_the_requirement_names_slow_and_faulted_cases(self):
         rows = [speed.row('fast', result(speed_mean=3.2)), speed.row('slow', result(speed_mean=2.9)),
                 speed.row('broken', result(speed_mean=3.5, faulted=True))]

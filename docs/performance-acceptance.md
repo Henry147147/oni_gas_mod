@@ -510,6 +510,16 @@ and iterations and its time by kernel stage
 tool turns it on, never saved). Interval and iteration counts repeat exactly
 from run to run, so a change is judged first by them and then by time.
 
+The speed table separates three mean times in milliseconds.
+
+- `owner ms` ends just before preparing the cell readings that ONI sees.
+- `ledger+proj` spans the final conservation checks and preparation of
+  those readings. The ledger portion overlaps the owner timer.
+- `wall ms` measures the benchmark's complete tick. Replays report
+  `replay_wall_ms` and generated colonies report `frame_ms`. Their adapters
+  do different work, so compare the same case with the same inputs. Older
+  results without a measurement show a dash.
+
 The estimated speed is 0.2 s of game time over the owner frame plus 25 ms:
 with overlapped pacing a tick takes the owner frame plus the part of ONI's
 native frame before the hand-off (18-27 ms in the harness runs
