@@ -58,6 +58,45 @@ std::size_t replay(const std::vector<std::uint8_t>& saved, const std::vector<std
     return compared;
 }
 
+void heat_journal_test(const std::string& directory) {
+    const auto path = directory + "/heat-rows.txt";
+    const auto load = [&](const std::string& rows) {
+        std::ofstream out(path, std::ios::binary);
+        out << "frame 1 flush 0 seconds 0x1p-3\nH 1 10 100\ncheckpoint 1 branch\n"
+            << "frame 2 flush 0 seconds 0x1p-3 ticket 2 transfers 1 heat 2 frames 1\n" << rows;
+        out.close();
+        require(out.good(), "Cannot write the heat journal control");
+        return journal(path, "branch");
+    };
+    const auto frames = load("H 12 -0x0p+0 0x1.2cp+8\n"
+                             "T 4 3 0 0 0 0x1p+0 0x1p+8 0x0p+0 job 2 cb -1\nP 3 0x1p-1\nW 00ff\n"
+                             "\tH 12 -0x1.0000000000001p-1 0x1.2ep+8 1\r\n");
+    require(frames.size() == 1 && frames[0].first == 2, "Heat journal kept the pre-checkpoint frame");
+    const auto& frame = frames[0].second;
+    require(frame.heat.size() == 2 && frame.heat[0].public_cell == 12 && frame.heat[0].reserved == 0 &&
+            std::bit_cast<std::uint64_t>(frame.heat[0].joules) == std::bit_cast<std::uint64_t>(-0.) &&
+            frame.heat[0].maximum_temperature_k == 300 && frame.heat[1].public_cell == 12 && frame.heat[1].reserved == 1 &&
+            frame.heat[1].joules == -0x1.0000000000001p-1 && frame.heat[1].maximum_temperature_k == 302,
+            "Heat journal changed order, precision, temperature limit or activity flag");
+    require(frame.inputs.size() == 1 && job_of(frame.inputs[0]) == 2 && frame.inputs[0].passives.size() == 1 &&
+            frame.inputs[0].passives[0].second == .5 && frame.inputs[0].wire == std::vector<std::uint8_t>{0, 255},
+            "Heat journal changed a transfer payload");
+    for (const auto* bad : {"H 12 1\n", "H 12 junk 300\n", "H 12 1 300 0 extra\n", "H 4294967296 1 300\n",
+                            "H -0 1 300\n", "H 12 nan 300\n", "H 12 1 inf\n", "H 12 1 300 2\n"}) {
+        bool refused = false;
+        try { (void)load(bad); }
+        catch (const std::runtime_error& error) { refused = std::string(error.what()) == "Invalid heat journal entry at frame 2"; }
+        require(refused, "Malformed heat journal entry was not identified at its frame");
+    }
+    for (const auto* orphan : {"P 3 0x1p-1\n", "W 00ff\n"}) {
+        bool refused = false;
+        try { (void)load(std::string("T 4 3 0 0 0 0x1p+0 0x1p+8 0x0p+0 job 2 cb -1\nH 12 1 300\n") + orphan); }
+        catch (const std::runtime_error&) { refused = true; }
+        require(refused, "Payload after a heat entry attached to an earlier transfer");
+    }
+    std::cout << "PASS heat journal order, precision, activity flag, transfer payload and invalid rows\n";
+}
+
 // --self-test DIR: a synthetic owner journals breaths, a consumer and
 // unanswered injections, is saved with callback-owned requests in flight, and
 // continues; the saved image must then replay byte for byte, cold and menu.
@@ -66,6 +105,7 @@ std::vector<std::string> self_test(const std::string& parent,bool activity=false
     // A fresh private directory: journals and dumps never overwrite.
     const auto directory = (std::filesystem::path(parent) / ("replay-self-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))).string();
     require(std::filesystem::create_directory(directory), "Cannot create a fresh self-test directory");
+    if (!activity) heat_journal_test(directory);
 #if defined(_WIN32)
     require(_putenv_s("MA_COLONY_INPUT_JOURNAL_DIR", directory.c_str()) == 0, "Cannot select the journal");
 #else

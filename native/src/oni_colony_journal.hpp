@@ -6,6 +6,8 @@
 #include "oni_colony.hpp"
 #include <array>
 #include <bit>
+#include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -92,12 +94,45 @@ inline OwnerParts parse(const std::vector<std::uint8_t>& image) {
 }
 struct Input { char kind; std::vector<std::string> fields; std::vector<std::pair<std::uint64_t, double>> passives; std::vector<std::uint8_t> wire; };
 struct Frame { double seconds = 0; std::uint64_t frames = 1; bool flush = false,after_checkpoint=false; std::vector<Input> inputs;
+    std::vector<MAOniColonyHeat> heat;
     bool activity=false;std::uint64_t activity_sequence=0;int mode=-1;std::vector<std::uint32_t> actors,touched;
     std::optional<std::vector<std::uint32_t>> vents;
     std::optional<std::vector<FaceForceEntry>> forces; // the driven face forces from this frame on
     std::optional<MAOniColonyOptions> options; // a player's options change just before this frame
     std::optional<std::uint32_t> energy; }; // the source energy rule set just before this frame
 inline double hex(const std::string& text) { return std::strtod(text.c_str(), nullptr); }
+// Heat is already submitted in one ordered batch per frame. Decode it once
+// into that batch instead of keeping millions of vectors of field strings.
+// The writer uses %a for both doubles and appends the flag on activity frames.
+inline MAOniColonyHeat heat_entry(const char* text, std::uint64_t frame) {
+    const auto invalid = [frame] { return std::runtime_error("Invalid heat journal entry at frame " + std::to_string(frame)); };
+    const auto skip_space = [&] { while (std::isspace(static_cast<unsigned char>(*text))) ++text; };
+    const auto field = [&](auto parse_number) {
+        skip_space();
+        char* end = nullptr;
+        const auto value = parse_number(text, &end);
+        if (end == text || (*end && !std::isspace(static_cast<unsigned char>(*end)))) throw invalid();
+        text = end;
+        return value;
+    };
+    const auto integer = [&] {
+        const auto value = field([&](const char* start, char** end) {
+            if (*start == '-') throw invalid();
+            return std::strtoull(start, end, 10);
+        });
+        if (value > UINT32_MAX) throw invalid();
+        return static_cast<std::uint32_t>(value);
+    };
+    MAOniColonyHeat heat{};
+    heat.public_cell = integer();
+    heat.joules = field(std::strtod);
+    heat.maximum_temperature_k = field(std::strtod);
+    skip_space();
+    if (*text) heat.reserved = integer();
+    skip_space();
+    if (*text || heat.reserved > 1 || !std::isfinite(heat.joules) || !std::isfinite(heat.maximum_temperature_k)) throw invalid();
+    return heat;
+}
 inline std::vector<std::pair<std::uint64_t, Frame>> journal(const std::string& path,const std::string& checkpoint_digest={}) {
     std::ifstream in(path); require(in.good(), "Cannot read journal " + path);
     std::vector<std::pair<std::uint64_t, Frame>> frames; std::string line;bool after_checkpoint=false;
@@ -109,7 +144,17 @@ inline std::vector<std::pair<std::uint64_t, Frame>> journal(const std::string& p
     // Face forces are not saved either: those in effect at a matching
     // checkpoint apply before its first replayed frame.
     std::optional<std::vector<FaceForceEntry>> force_map, pending_forces;
+    bool can_attach_payload = false;
     while (std::getline(in, line)) {
+        const auto first = line.find_first_not_of(" \t\r\n\f\v");
+        if (first != std::string::npos && line[first] == 'H' &&
+            (first + 1 == line.size() || std::isspace(static_cast<unsigned char>(line[first + 1])))) {
+            if (frames.empty()) throw std::runtime_error("Journal input precedes its frame");
+            auto& [number, frame] = frames.back();
+            frame.heat.push_back(heat_entry(line.c_str() + first + 1, number));
+            can_attach_payload = false;
+            continue;
+        }
         std::istringstream words(line); std::vector<std::string> f; for (std::string w; words >> w;) f.push_back(w);
         if (f.empty() || f[0] == "session") continue;
         if(f[0]=="checkpoint") {
@@ -146,8 +191,16 @@ inline std::vector<std::pair<std::uint64_t, Frame>> journal(const std::string& p
             options=o;continue;
         }
         if (f[0] == "frame") {
+            require(f.size() >= 6, "Invalid journal frame");
             Frame frame; frame.flush = f[3] == "1"; frame.seconds = hex(f[5]);frame.after_checkpoint=after_checkpoint;frame.options=std::exchange(options,{});frame.energy=std::exchange(energy,{});
-            for (std::size_t k = 8; k + 1 < f.size(); k += 2) if (f[k] == "frames") frame.frames = std::stoull(f[k + 1]);
+            for (std::size_t k = 8; k + 1 < f.size(); k += 2) {
+                if (f[k] == "frames") frame.frames = std::stoull(f[k + 1]);
+                if (f[k] == "heat") {
+                    const auto count = std::stoull(f[k + 1]);
+                    if (count <= (1u << 20)) frame.heat.reserve(static_cast<std::size_t>(count));
+                }
+            }
+            can_attach_payload = false;
             frame.vents=std::exchange(pending_vents,{});
             frame.forces=std::exchange(pending_forces,{});
             frames.emplace_back(std::stoull(f[1]), std::move(frame)); continue;
@@ -159,13 +212,14 @@ inline std::vector<std::pair<std::uint64_t, Frame>> journal(const std::string& p
         if(f[0]=="C" || f[0]=="D") {require(f.size()==2 && current.activity,"Activity cells precede their metadata");
             (f[0]=="C"?current.actors:current.touched).push_back(static_cast<std::uint32_t>(std::stoul(f[1])));continue;}
         auto& inputs = frames.back().second.inputs;
-        if (f[0] == "P") { require(!inputs.empty(), "Journal passive has no job"); inputs.back().passives.push_back({std::stoull(f[1]), hex(f[2])}); continue; }
+        if (f[0] == "P") { require(can_attach_payload && f.size() == 3, "Journal passive has no job"); inputs.back().passives.push_back({std::stoull(f[1]), hex(f[2])}); continue; }
         if (f[0] == "W") {
-            require(!inputs.empty() && f.size() == 2 && f[1].size() % 2 == 0, "Invalid journal moving payload");
+            require(can_attach_payload && f.size() == 2 && f[1].size() % 2 == 0, "Invalid journal moving payload");
             for (std::size_t k = 0; k < f[1].size(); k += 2) inputs.back().wire.push_back(static_cast<std::uint8_t>(std::stoul(f[1].substr(k, 2), nullptr, 16)));
             continue;
         }
         inputs.push_back({f[0][0], std::vector<std::string>(f.begin() + 1, f.end()), {}, {}});
+        can_attach_payload = f[0] == "T";
     }
     return frames;
 }
@@ -212,10 +266,10 @@ std::size_t replay(const std::vector<std::uint8_t>& saved, const std::vector<std
         std::size_t skip_t = 0, skip_h = 0, skip_r = 0, skip_f = 0, skip_g = 0;
         if (!resumed) {
             // The restored queue is the start of the first resumed frame's inputs.
-            std::vector<const Input*> t, h, r;
-            for (const auto& in : frame.inputs) {if(in.kind=='T')t.push_back(&in);if(in.kind=='H')h.push_back(&in);if(in.kind=='R')r.push_back(&in);}
+            std::vector<const Input*> t, r;
+            for (const auto& in : frame.inputs) {if(in.kind=='T')t.push_back(&in);if(in.kind=='R')r.push_back(&in);}
             if(parts.version<14) {
-                require(parts.transfers.size() <= t.size() && parts.heat.size() <= h.size() && parts.terrain.size() <= r.size(),
+                require(parts.transfers.size() <= t.size() && parts.heat.size() <= frame.heat.size() && parts.terrain.size() <= r.size(),
                     "The restored queue holds inputs the uninterrupted frame did not commit");
                 for (std::size_t k = 0; k < parts.transfers.size(); ++k)
                     require(same_request(parts.transfers[k], transfer_of(*t[k])), "Restored queued transfer " + std::to_string(k) + " differs from the uninterrupted input");
@@ -247,7 +301,7 @@ std::size_t replay(const std::vector<std::uint8_t>& saved, const std::vector<std
                 "Restored activity transfer differs from the journal");
             skip_t=skip[0];skip_h=skip[1];skip_r=skip[2];skip_f=skip[3];skip_g=skip[4];
         }
-        std::vector<MAOniColonyTransfer> ordinary; std::vector<MAOniColonyHeat> heat; std::vector<MAOniColonyTerrain> terrain;
+        std::vector<MAOniColonyTransfer> ordinary; std::vector<MAOniColonyTerrain> terrain;
         std::vector<MAOniColonyTransfer> native_transfers;
         std::vector<ReplayFreeze> freezes; std::vector<MAOniColonyGermEdit> germs;
         const auto flush = [&] { if (!ordinary.empty()) {
@@ -265,16 +319,14 @@ std::size_t replay(const std::vector<std::uint8_t>& saved, const std::vector<std
                     std::vector<MAOniColonyPassive> passives; for (const auto& [id, q] : in.passives) passives.push_back({id, q});
                     (void)queue_pipe_job(token, t, passives);
                 }
-            } else if (in.kind == 'H') { if (skip_h) { --skip_h; continue; }
-                heat.push_back({static_cast<std::uint32_t>(std::stoul(in.fields[0])),
-                    in.fields.size()>3?static_cast<std::uint32_t>(std::stoul(in.fields[3])):0u,hex(in.fields[1]),hex(in.fields[2])});
             } else if (in.kind == 'R') { if (skip_r) { --skip_r; continue; }
                 terrain.push_back({static_cast<std::uint32_t>(std::stoul(in.fields[0])), static_cast<std::uint32_t>(std::stoul(in.fields[1]))});
             } else if (in.kind == 'F') { if (skip_f) { --skip_f; continue; } freezes.push_back({static_cast<std::uint32_t>(std::stoul(in.fields[0])), static_cast<std::uint32_t>(std::stoul(in.fields[1])), hex(in.fields[2])}); }
             else if (in.kind == 'G') { if (skip_g) { --skip_g; continue; } germs.push_back({static_cast<std::uint32_t>(std::stoul(in.fields[0])), static_cast<std::uint32_t>(std::stoul(in.fields[1])), hex(in.fields[2])}); }
         }
         flush();
-        require(skip_t+skip_h+skip_r+skip_f+skip_g==0,"Restored inputs exceed the committed journal frame");
+        require(skip_t+skip_r+skip_f+skip_g==0 && skip_h<=frame.heat.size(),"Restored inputs exceed the committed journal frame");
+        const auto heat = std::span<const MAOniColonyHeat>(frame.heat).subspan(skip_h);
         if(frame.vents)set_vent_cells(*frame.vents);
         if(frame.forces)replace_face_forces(*frame.forces);
         if(frame.options)require(change_options(status().session,*frame.options),"Replayed options change was refused");
