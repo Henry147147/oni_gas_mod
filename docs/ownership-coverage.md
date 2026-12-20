@@ -53,8 +53,11 @@ historical audit. Its Megafrond check belongs to the plant system.
 | Prehistoric | `prehistoric-megafrond` checks chlorine intake from a cold gas mixture | Other plants and critters outside the historical registry |
 | Aquatic | `dlc-fluid-readers` checks the physical liquid fraction and a puffer fish's habitat | Squid ink, breathing geyser and other aquatic conversions |
 
-The pack checklist credits `dlc-fluid-readers` only after the Bionic and
-Aquatic branches both run. A base-game pass skips those branches.
+On December 20 the Linux [Aquatic cluster](dlc-compatibility.md#private-1160-playtest)
+passed all three scenarios, including the Bionic and Aquatic branches of
+`dlc-fluid-readers`. A base-game pass skips those branches. The checklist
+records 3,095 implemented entries of the 3,113 in scope. These results
+cover the named scenarios and the historical inventory only.
 `python3 tools/playtest_checklist.py scenarios` lists outstanding checks.
 A result with `written: false` identifies planned tests with no managed
 scenario yet. A successful colony start or reload alone gives no credit

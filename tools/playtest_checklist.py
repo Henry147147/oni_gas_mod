@@ -192,6 +192,8 @@ PASSED_SCENARIOS: set[str] = {
     "spaced-out-critters", "spaced-out-plants",
     # All 25 rerun on profile 10 at 7e4cb03, 2026-11-03; the hydrogen-pocket fault is fixed (5a4155d).
     "spaced-out-vacuum-pocket",
+    # Aquatic home world, all five gameplay packs, private 1.16.0 (d664abc).
+    "frosty-alveo-vera", "prehistoric-megafrond", "dlc-fluid-readers",
 }
 # Systems checked by whole-colony runs rather than one scenario.
 RUN_SYSTEMS: dict[str, dict] = {

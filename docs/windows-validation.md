@@ -63,8 +63,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install_windows.ps1
 ```
 
 Then start ONI, enable Mixed Atmospheres in Mods and restart when requested.
-Spaced Out! can stay enabled; keep the other gameplay packs disabled. **Start a
-new base-game or Spaced Out! colony.** No environment variables are needed. The script
+For the [private 1.16.0 build](dlc-compatibility.md), choose any of the five
+gameplay packs and **start a new colony**. Keep the same packs active on
+reload. For the 1.15.4 Workshop release, keep the four packs other than
+Spaced Out! disabled. No environment variables are needed. The script
 uses Windows' Documents known folder (including redirected Documents), verifies
 the package hashes, installs one Dev copy, and moves previous Mixed Atmospheres
 copies outside the mod scan into a backup folder. It preserves

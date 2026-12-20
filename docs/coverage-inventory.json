@@ -3932,7 +3932,7 @@
       "owner": "custom-fluid",
       "adapter": "GameplayTransactionAdapters",
       "acceptance": "callsite-transaction",
-      "status": "unimplemented",
+      "status": "implemented",
       "fact": {
         "method": "BionicMassOxygenAbsorbChore.AbsorbUpdate",
         "offset": 121,
@@ -3940,7 +3940,15 @@
         "target": "SimMessages.ConsumeMass"
       },
       "playtest": "in",
-      "playtest_system": "pack-fluid-readers"
+      "playtest_system": "pack-fluid-readers",
+      "implementation": [
+        "managed/MixedAtmospheres.Oni/ColonyDlcFluidReaders.cs",
+        "managed/MixedAtmospheres.Oni/ColonyOwner.cs",
+        "native/src/oni_colony.cpp",
+        "managed/MixedAtmospheres.Oni/NativeMessageBoundary.cs",
+        "native/src/oni_backend.cpp"
+      ],
+      "playtest_check": "in-game scenarios `dlc-fluid-readers` (docs/ownership-coverage.md#gameplay-packs) pass with the owner's ledgers closed"
     },
     {
       "id": "callsite/ad8154264691961bf693",
@@ -60896,7 +60904,7 @@
       "owner": "custom-fluid",
       "adapter": "PlantAdapter",
       "acceptance": "biology",
-      "status": "unimplemented",
+      "status": "implemented",
       "fact": {
         "description": "Plant intake, irrigation, transpiration and all DLC plant conversions."
       },
@@ -60906,7 +60914,12 @@
         "spaced-out-plants",
         "frosty-plants",
         "prehistoric-plants"
-      ]
+      ],
+      "implementation": [
+        "managed/MixedAtmospheres.Oni/ColonyActors.cs",
+        "native/src/oni_colony.cpp"
+      ],
+      "playtest_check": "in-game scenarios `plant`, `oxyfern` (docs/colony-owner.md#scenarios) pass with the owner's ledgers closed; also spaced-out-plants, frosty-plants, prehistoric-plants"
     },
     {
       "id": "system/pressure-damage",

@@ -16,10 +16,10 @@ play.
   (solids are walls; vacuum in the Space zone is open sky) and calls
   `ma_oni_colony_start` (`native/include/mixed_atmospheres/oni_colony.h`). A
   fluid cell holding an element outside the catalogue keeps native physics.
-  While any gameplay pack other than Spaced Out! is active (Frosty, Bionic,
-  Prehistoric, Aquatic or an unknown one), the owner never starts and the
-  colony keeps ONI's fluids; Mixed Atmospheres saves are refused before
-  loading ([refusals](distribution.md#refusals)).
+  The private 1.16.0 build accepts the five [known gameplay
+  packs](dlc-compatibility.md) and cosmetics. If an unsupported gameplay
+  pack is active, the owner stays off and mixture saves stay unopened.
+  See [refusals by version](distribution.md#refusals).
   A package carrying the native backend attaches it by default; no development
   file or environment variable is needed (`native-backend-observation.json`
   may disable it or, when present, adds the development report). In an

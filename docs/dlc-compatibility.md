@@ -27,6 +27,46 @@ that still need tests. The 32 possible gameplay selections have admission
 tests. That does not establish startup, world generation and reload for all
 32 on each operating system.
 
+### Package and first game runs
+
+The private share holds the 1.16.0 Windows installer and manual ZIP in
+`playtest/1.16.0-d664abc`. Use one copy. For Windows follow
+[installation](windows-validation.md). Confirm `1.16.0-release-test` in
+Mods. The installer at `a62381d` copied the complete package into a
+disposable profile under PowerShell on Linux. The installed tree matched
+the tested one file for file. The package at `d664abc` carries all six
+game builds, 744825 through 766861. All 63 files in its manifest matched
+the ZIP. The game runs used 766861.
+
+The package keeps the 1.15.4 native libraries on both platforms. An early
+Linux run with the private performance build stopped at its initial save
+with an invalid activity clock at frame 4 (`linux-31`). With the released
+native libraries the same selection saved on Terra and Aquatic. These
+are fresh worlds. The cause of that earlier failure is unresolved.
+
+All paths in the table are under `artifacts/v1.16.0`. They refer to the
+local result files and logs. The tests checked ONI's active IDs and the
+colony's own IDs, with both cosmetic packs installed.
+
+| Player | Gameplay selection | Result |
+| --- | --- | --- |
+| Windows under Proton | 30, all four packs without Spaced Out! | `proton-packs` generated Terra and saved at frame 189. `proton-load` opened that save in a fresh process, returned to the menu and opened it again. The physical state reencoded exactly. |
+| Linux | 31, all five packs | `aquatic-31` generated the Aquatic starting asteroid in a nine-world cluster and saved at frame 189. |
+
+Both starts passed 14 checks across the three scenarios. Each Bionic
+refill removed 1.6 kg of oxygen to within 1 mg and credited the tank once
+at its storage precision. The overhead air stayed dry in both fish
+controls. The puffer fish flopped on the dry floor and swam in a cell
+about 40% full of water. On Aquatic, the wild Alveo Vera took 6.3 g of
+carbon dioxide and the Megafrond took 144 g of chlorine. The plants'
+receipts matched the corresponding room losses and left the oxygen alone.
+The Windows start used the single-build probe. Its two managed DLLs and
+two native DLLs matched the private package used on reload.
+
+The [headless runners](../tools/ONI_HEADLESS.md) accept `--cluster Ceres`,
+`--cluster Prehistoric` and `--cluster Aquatic` with a matching DLC mask.
+They verify both the selected layout and the generated home world.
+
 ## Earlier Spaced Out! tests
 
 **Activity/save verification, 2026-10-28:** the frozen r7 profile9/core28
@@ -637,18 +677,19 @@ before and after each phase. The first rejection stops the matrix and leaves
 later rows unrun, preserving the failure and source receipts in `matrix.json`.
 Saves, runtime reports and captures stay private.
 
-## Local content blocker
+## Earlier content blocker
+
+Steam installed the missing content on December 20. The following earlier
+result shows why enabled preferences alone cannot establish coverage.
 
 The private Linux `dlc-readers-aquatic-r2` run reached the menu and passed
 native attachment, then refused before world generation: requested mask 16,
 observed active IDs empty. Its fresh KPlayerPrefs retained `DLC5_ID.ENABLED: 1`
 and the four disabled flags. Local inspection confirms these are the game's
-ordinary preference keys. The inspected Linux installation contains none of
+ordinary preference keys. The Linux installation at the time contained none of
 `expansion1_bundle`, `dlc2_bundle`, `dlc3_bundle`, `dlc4_bundle` or `dlc5_bundle`;
 the game requires installed content as well as its platform subscription.
-This does not establish the account's ownership status. Installing the licensed
-content through its normal platform is required before those Linux rows can
-run. No platform checks or content files were altered.
+The observed failure did not establish the account's ownership status.
 
 ## Remaining exits
 
@@ -666,7 +707,7 @@ The first pack reader adapters are in `ColonyDlcFluidReaders`:
 
 The `dlc-fluid-readers` game scenario constructs both hidden-phase cases and
 calls the actual refill/habitat methods. With Aquatic selected it also spawns
-the pack's puffer fish and checks its own suffocation monitor. A base-game
+the pack's puffer fish and checks its own `FlopMonitor` on land and in water. A base-game
 query check cannot establish that Aquatic content check. The private Linux
 `dlc-readers-base-r3` run passes both query checks on core23/profile5: actual
 refill scoring sees the hidden oxygen, and the habitat method sees physical
@@ -674,9 +715,9 @@ liquid below a gas projection while retaining its caller's threshold. (Since
 the shown-phase decision of 2026-11-23 that cell, two fifths liquid, is shown
 as its liquid; from 1.13.5 the check asks for the physical liquid fraction
 and the caller's threshold whatever the cell shows.) The
-Aquatic creature check remains blocked on installed content. These are reader
-adapters: exact bionic tank admission/consumption, all-identity storage, aquatic conversions, rocket
-cargo and inter-asteroid transport remain separate work.
+[1.16.0 playtest](#private-1160-playtest) adds the live fish and the
+Bionic tank receipt. Overflow and additional aquatic conversions remain
+separate checks.
 
 The same reader implementation also passes the existing Linux pacu and hazard
 controls in `base-liquid-readers-r5`: swimming, scalding, dense-air ear damage
