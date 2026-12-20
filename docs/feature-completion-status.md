@@ -1,5 +1,7 @@
 # Feature completion work
 
+**[Private 1.16.0 DLC work](dlc-compatibility.md).** Development builds admit Frosty, Bionic, Prehistoric and Aquatic with or without Spaced Out!. The Bionic refill chore can take oxygen from mixed air. [Pack-specific checks](ownership-coverage.md#gameplay-packs) are in progress.
+
 **[1.15.4 is live](playtest-1.15.4.md).** The December 20 update fixes a Conduction Panel crash with mixed liquid and stops Wheezeworts duplicating gas when a colony loads during an exhale. It uses the 1.15.2 native libraries. Steam's download matched the release folder file for file.
 
 **[1.15.3 performance candidate](playtest-1.15.3.md).** On the November 22 colony at current defaults, simulation ticks took 14% less time on four cores and about 6% less on twelve. The Windows game under Proton with the original save settings advanced 7.2% faster while frame rate fell from 51 to 48 FPS. The private package preserves solver arithmetic and the save format. An [industrial replay crash and a separate state mismatch](playtest-1.15.3.md#patch-checks-and-open-issues) remain unexplained.

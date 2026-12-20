@@ -80,17 +80,25 @@ class CoverageTests(unittest.TestCase):
 
     def test_out_of_scope_dispositions_cannot_be_implemented_or_unexplained(self):
         out = [entry for entry in self.inventory["entries"] if entry.get("playtest_disposition")]
-        self.assertEqual({entry["playtest_disposition"] for entry in out}, {"refused-pack", "kept-vanilla", "disabled-element"})
-        refused = next(entry for entry in out if entry["playtest_disposition"] == "refused-pack")
-        for change in ({"status": "implemented", "implementation": ["native/src/oni_catalogue.cpp"]}, {"playtest_pack": "Spaced Out!"},
-                       {"playtest_pack": None}, {"playtest_disposition": "waived"}):
+        self.assertEqual({entry["playtest_disposition"] for entry in out}, {"kept-vanilla", "disabled-element"})
+        for change in ({"status": "implemented", "implementation": ["native/src/oni_catalogue.cpp"]},
+                       {"playtest_pack": "Bionic"}, {"playtest_disposition": "refused-pack"},
+                       {"playtest_disposition": "disabled-element"}, {"playtest_disposition": "waived"}):
             candidate = copy.deepcopy(self.inventory)
-            entry = next(item for item in candidate["entries"] if item["id"] == refused["id"])
+            entry = next(item for item in candidate["entries"] if item["id"] == "system/light")
             entry.update(change)
             with self.assertRaisesRegex(ValueError, "disposition"): coverage.validate(candidate)
         candidate = copy.deepcopy(self.inventory)
-        next(item for item in candidate["entries"] if item["id"] == refused["id"]).pop("playtest_disposition")
+        next(item for item in candidate["entries"] if item["id"] == "system/light").pop("playtest_disposition")
         with self.assertRaisesRegex(ValueError, "disposition"): coverage.validate(candidate)
+
+    def test_gameplay_pack_cannot_be_waived_under_an_unrelated_disposition(self):
+        entry = next(item for item in self.inventory["entries"] if item["id"] == "system/bionics")
+        entry.pop("playtest_system")
+        entry.update(playtest="out", playtest_reason="omitted", status="unimplemented")
+        for disposition in ("refused-pack", "disabled-element", "kept-vanilla"):
+            entry["playtest_disposition"] = disposition
+            with self.assertRaisesRegex(ValueError, "disposition"): coverage.validate(self.inventory)
 
     def test_standalone_or_wrong_binary_evidence_cannot_pass(self):
         entry = self.inventory["entries"][0]

@@ -10,46 +10,55 @@ enabled production importer.
 
 ## Playtest checklist
 
-The release scope of the [playtest](playtest-plan.md) is the base game plus
-Spaced Out! (completion plan amendments; the first release covers both).
-`tools/playtest_checklist.py apply` marks every entry in or out from two
-runtime registries: `runtime-identities-linux-base.json` (the base game, captured
-in game with no DLC) and `runtime-identities.json` (the Windows capture with
-`EXPANSION1_ID` loaded). It assigns each in-scope entry to one gameplay system
-by its real components, copies the system's status from the script's table of
-implemented systems with their sources and in-game check, and lists any further
-system the entry needs (`playtest_requires`). `apply --scope base` reproduces the
-earlier base-game-only checklist. `status` prints implementation coverage plus
-the separate [private-playtest acceptance blockers](private-playtest-release.md);
-`scenarios` prints the in-game scenarios each system still needs. `gate` fails
-until both are complete. Broad system checks do not certify every recipe, the
-final mixed-pipe path or a releasable package. Entries without fluid interaction
-(`native`, `spaced-out-native`) need no adapter.
+The release checklist covers the base game, Spaced Out! and the four
+gameplay packs. Its two historical runtime registries cover build 744825.
+The Linux registry (`runtime-identities-linux-base.json`) captured the base
+game. The Windows registry (`runtime-identities.json`) had Spaced Out! active.
+Neither enumerates every prefab or recipe added by the four packs. The
+interface audit supplies additional call sites. The checklist keeps all
+3,130 original identities and their acceptance requirements.
 
-Only three recorded dispositions keep an entry out of the release scope, and
-none of them is a claim of implementation (`playtest_disposition`, validated by
-`coverage_inventory.py validate`; their status stays `unimplemented`):
+Run `python3 tools/playtest_checklist.py apply` to update the inventory.
+Each entry gets a gameplay system and any additional systems it needs
+(`playtest_requires`). An entry counts as implemented once every required
+system has recorded evidence. Entries such as previews and props can use
+the published cells without a dedicated fluid adapter. The command
+`apply --scope base` reproduces the earlier base-game-only checklist.
+`status` reports coverage and the separate [private-playtest
+requirements](private-playtest-release.md). The `gate` command requires both.
+A system check alone cannot certify every recipe or a release package.
 
-- **`refused-pack`** (12 entries, `playtest_pack` names the pack): content of
-  the Frosty, Bionic, Prehistoric and Aquatic packs, which are not installed
-  here and which the mod refuses. A colony with such a pack active stays on
-  ONI's own simulation and shows a notice (`GameplayPacks.ActiveUnsupported`,
-  checked at colony start, owner restore and save load; the pure decisions are
-  covered by `tools/DistributionTests` and the checklist tests assert both
-  guards). Entries: the Bionic gameplay system, the call sites of
-  `BionicMassOxygenAbsorbChore`, `GunkMonitor`, `Electrobank` and
-  `SelfChargingElectrobank` (Bionic); `IceKettle`, `SpaceTreeSeededComet` and
-  `GeothermalVent` (Frosty); `BaseSquidConfig` and `BreathingGeyser` (Aquatic).
-  The last three were counted under base systems before; their prefab configs
-  require `DLC2_ID`/`DLC5_ID` and appear in neither registry.
-- **`kept-vanilla`** (the light system): decision of 2026-11-02, the release
-  keeps ONI's own light model. In ONI gases and liquids never absorb light, so
-  vanilla behaviour is unchanged and there is no physics to implement.
-- **`disabled-element`** (16 materials: Aerogel, Brick, CarbonFibre, Cement,
+Of 3,130 entries, 3,113 are in scope. The 17 exclusions retain
+`unimplemented` status. The inventory validator allows two reasons.
+
+- **`kept-vanilla`** applies to ONI's light model by the decision of
+  2026-11-02. ONI's gases and liquids do not absorb light.
+- **`disabled-element`** applies to 16 materials whose data sets
+  `isDisabled`. The owner omits Aerogel, Brick, CarbonFibre, Cement,
   CementMix, Electrum, Helium, LiquidHelium, MoltenSyngas, PhosphateNodules,
-  Propane, SandCement, Slabs, SolidSyngas, Syngas, Yellowcake): their element
-  data sets `isDisabled`, so they never spawn in a loaded world, and the owner's
-  catalogue skips disabled elements by design (`ColonyOwner.BuildCatalogue`).
+  Propane, SandCement, Slabs, SolidSyngas, Syngas and Yellowcake.
+
+### Gameplay packs
+
+The Bionic system and eleven previously excluded call sites now require
+gameplay evidence. The geothermal controller's `EntityConduitConsumer`
+also needs its own check because the ordinary base-game pipe tests do
+not run it. The Prehistoric pack has no dedicated call site in this
+historical audit. Its Megafrond check belongs to the plant system.
+
+| Pack | In-game scenario and coverage | Separate interactions to verify |
+| --- | --- | --- |
+| Frosty | `frosty-alveo-vera` checks carbon dioxide intake from a cold gas mixture | Ice Kettle, seeded comet, geothermal controller and vent |
+| Bionic | `dlc-fluid-readers` checks minority oxygen selection, removal and the tank credit | Overflow back into the room, oxygen packs, gunk and electrobank explosions |
+| Prehistoric | `prehistoric-megafrond` checks chlorine intake from a cold gas mixture | Other plants and critters outside the historical registry |
+| Aquatic | `dlc-fluid-readers` checks the physical liquid fraction and a puffer fish's habitat | Squid ink, breathing geyser and other aquatic conversions |
+
+The pack checklist credits `dlc-fluid-readers` only after the Bionic and
+Aquatic branches both run. A base-game pass skips those branches.
+`python3 tools/playtest_checklist.py scenarios` lists outstanding checks.
+A result with `written: false` identifies planned tests with no managed
+scenario yet. A successful colony start or reload alone gives no credit
+for those interactions.
 
 ### Spaced Out! systems
 

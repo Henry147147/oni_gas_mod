@@ -6,6 +6,7 @@
   <ItemGroup>
     <!-- Engine-free refusal decisions (docs/game-update-resilience.md#refusals). -->
     <Compile Include="../../managed/MixedAtmospheres.Oni/ModAdmission.cs" Link="ModAdmission.cs" />
+    <Compile Include="../../managed/MixedAtmospheres.Oni/ColonyDlcSelection.cs" Link="ColonyDlcSelection.cs" />
     <!-- Moono's background save: the wait before a save is read (docs/game-update-resilience.md#moono). -->
     <Compile Include="../../managed/MixedAtmospheres.Oni/PendingSaveWrite.cs" Link="PendingSaveWrite.cs" />
     <!-- Mixture saves across game builds (docs/game-update-resilience.md#saves-across-builds). -->

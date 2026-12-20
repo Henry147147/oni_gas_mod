@@ -145,6 +145,7 @@ def generate(contract_path: Path, policy_path: Path, material_path: Path) -> dic
 
 
 def validate(inventory: dict, contract_path: Path = CONTRACT, policy_path: Path = POLICY) -> None:
+    from playtest_checklist import DISABLED_ELEMENTS, OUT_DISPOSITIONS
     contract = json.loads(contract_path.read_text(encoding="utf-8")); policy = json.loads(policy_path.read_text(encoding="utf-8"))
     if inventory.get("schema_version") != 1 or inventory.get("oni_build") != contract["scope"]["oniBuild"]:
         raise ValueError("Unsupported inventory schema or game build")
@@ -178,13 +179,15 @@ def validate(inventory: dict, contract_path: Path = CONTRACT, policy_path: Path 
                 (entry["playtest"] == "out") != bool(entry.get("playtest_reason")) or
                 (entry["playtest"] == "in") != bool(entry.get("playtest_system"))):
             raise ValueError(f"Invalid playtest scope: {identity}")
-        # An out entry of the release scope names why (a refused pack, ONI's light model kept, a disabled element);
-        # none of them is ever implemented, and only a refused pack names which pack.
-        from playtest_checklist import OUT_DISPOSITIONS, REFUSED_PACKS
+        # Gameplay packs are in scope. Only the light system and disabled
+        # materials can have a release disposition, and both stay unimplemented.
         disposition = entry.get("playtest_disposition")
+        if "playtest_pack" in entry:
+            raise ValueError(f"Obsolete pack disposition: {identity}")
         if disposition is not None or (entry.get("playtest") == "out" and inventory.get("playtest_scope") == "release"):
             if (entry.get("playtest") != "out" or disposition not in OUT_DISPOSITIONS or entry["status"] != "unimplemented" or
-                    (disposition == "refused-pack") != (entry.get("playtest_pack") in REFUSED_PACKS)):
+                    (disposition == "kept-vanilla" and identity != "system/light") or
+                    (disposition == "disabled-element" and (entry["kind"] != "material" or entry["fact"]["name"] not in DISABLED_ELEMENTS))):
                 raise ValueError(f"Invalid out-of-scope disposition: {identity}")
         if not all(isinstance(name, str) and name for name in entry.get("playtest_requires", [])):
             raise ValueError(f"Invalid playtest requirements: {identity}")

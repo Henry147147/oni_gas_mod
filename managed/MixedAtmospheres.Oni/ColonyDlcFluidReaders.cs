@@ -75,4 +75,27 @@ namespace MixedAtmospheres.Oni
             catch(Exception error){ColonyFault.Raise("bionic oxygen refill reader",error);breathableCellRatioInSample=0;}
         }
     }
+
+    // The refill chore searches again after the duplicant arrives. Its own
+    // reader must offer the same oxygen species and mass as the path query.
+    [HarmonyPatch(typeof(BionicMassOxygenAbsorbChore), "GetBreathableMassInCell")]
+    internal static class ColonyBionicAbsorbPatch
+    {
+        private static bool Prefix(int cell, ref SimHashes elementID, ref float __result)
+        {
+            try
+            {
+                if (!ColonyOwner.TryReadBreathingCell(cell, out var mass, out var element)) return true;
+                elementID = element;
+                __result = mass;
+            }
+            catch (Exception error)
+            {
+                ColonyFault.Raise("bionic oxygen intake", error);
+                elementID = SimHashes.Vacuum;
+                __result = 0;
+            }
+            return false;
+        }
+    }
 }

@@ -1,6 +1,35 @@
 # DLC compatibility controls
 
-**Latest activity/save verification, 2026-10-28:** the frozen r7 profile9/core28
+## Private 1.16.0 playtest
+
+The Workshop version 1.15.4 covers the base game and Spaced Out!. The
+development build also accepts Frosty, Bionic, Prehistoric and Aquatic.
+Start a new colony with your chosen gameplay packs. Keep those packs
+enabled for reloads. Existing vanilla colonies continue with ONI's own
+simulation. The mod still refuses unknown gameplay packs.
+
+ONI build 766861 was unchanged when Steam installed the four gameplay packs
+and two cosmetic packs on December 20. The private Linux and Windows
+installations each received the corresponding platform files. ONI and
+Steam still check ownership. The harness compares the requested set with
+the active content and the save header. It excludes the two cosmetic IDs
+from the five gameplay bits and rejects unknown or duplicate IDs.
+
+The Bionic oxygen refill chore now uses the same available oxygen and
+species as its search for a breathable tile. On cells outside the mod's
+simulation the game still supplies the answer. The `dlc-fluid-readers`
+scenario checks the Bionic tank credit and a puffer fish's response to
+mixed water and dry ground. The `frosty-alveo-vera` and
+`prehistoric-megafrond` scenarios check the wild plants' gas intake.
+
+The [checklist](ownership-coverage.md#gameplay-packs) tracks interactions
+that still need tests. The 32 possible gameplay selections have admission
+tests. That does not establish startup, world generation and reload for all
+32 on each operating system.
+
+## Earlier Spaced Out! tests
+
+**Activity/save verification, 2026-10-28:** the frozen r7 profile9/core28
 bundle passes all 16 lifecycle checks with ordinary Spaced Out! active across
 nine worlds. Pending cold load and paused resave preserve the complete owner
 image and actor binding; a second ordinary cold load restores the exact writer
@@ -14,7 +43,7 @@ Previously delivered private Windows candidate: **`bfb1168`**. Ordinary Spaced O
 manual saves and fresh-process loading are verified under Proton; the full
 release gate remains open. See [install instructions and exact provenance](spaced-out-private-playtest.md).
 
-**Current priority, 2026-10-27:** the user's private Windows playtest requires
+**Priority on 2026-10-27:** the user's private Windows playtest requires
 fully working Spaced Out!, including multiple asteroids, rocket interiors,
 transport and cluster persistence. The older `dde2a09` ZIP is unsuitable for that
 playtest. Multi-world ownership, mixed rocket ports, actual flight, landed and airborne

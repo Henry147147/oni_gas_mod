@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(MixedAtmospheres VERSION 1.15.4 LANGUAGES CXX)
+project(MixedAtmospheres VERSION 1.16.0 LANGUAGES CXX)
 
 option(MA_BUILD_TESTS "Build standalone physics and ABI tests" ON)
 option(MA_SANITIZERS "Enable address and undefined-behavior sanitizers" OFF)

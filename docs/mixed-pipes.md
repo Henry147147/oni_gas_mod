@@ -457,11 +457,11 @@ or `ConduitDispenser`, works on owned pipes from 1.14.0. Rephysicalized's
   components took and added, and what could not be served: a call inside
   ONI's pipe step without its staged move, a call after a fault, or a call
   while only the pipe-only controls run.
-- **The game's own callers** of these calls on supported content are all
-  adapted paths (dispensers, conditioners, bridges, valves, filters, the
-  conduction panel, the morb maker, pipe emptying), so they are unchanged.
-  The game's `EntityConduitConsumer` (geothermal) and the bionic
-  duplicants' calls belong to content the mod does not run with.
+- **The game's own callers** include adapted dispensers, conditioners,
+  bridges, valves, filters, the Conduction Panel, the morb maker and pipe
+  emptying. The private DLC build also admits geothermal
+  `EntityConduitConsumer` and bionic duplicants. Their pipe interactions
+  still need dedicated gameplay checks.
 
 ### Phase change
 

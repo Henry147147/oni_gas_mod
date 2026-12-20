@@ -38,8 +38,8 @@ NATIVE = {"linux-x64": ("libmixed_atmospheres.so", "libmixed_atmospheres_oni.so"
 FORBIDDEN = {"development.json", "colony-validation.json", "integration-probe.json", "native-backend-observation.json",
              "native-backend-observation-report.json", "install_windows.ps1", "INSTALL.txt"}
 FORBIDDEN_PARTS = {"game-contract-local", "private-validation"}
-DESCRIPTION = ("Real gas and liquid mixtures: a new base-game or Spaced Out! colony's gases and liquids are simulated "
-               "by the mod's own solver. Windows x64 and Linux x64.")
+DESCRIPTION = ("Real gas and liquid mixtures in new colonies with any combination of the five gameplay DLCs. "
+               "Windows x64 and Linux x64.")
 
 
 def _rva_offset(sections: list[tuple[int, int, int, int]], rva: int) -> int:
@@ -211,13 +211,13 @@ gases share cells, and pressure, heat and phase changes follow from the mixture.
 Requirements
 - 64-bit Windows or 64-bit Linux. macOS is not supported: the mod stays
   inactive there and the game runs as normal.
-- The base game or Spaced Out!. The Frosty, Bionic, Prehistoric and Aquatic
-  packs are not supported yet: while any of them is active, colonies keep ONI's
-  own gases and liquids and you are told so at the main menu.
+- No DLC is required. You can enable Spaced Out!, Frosty, Bionic, Prehistoric
+  and Aquatic in any combination. Cosmetic packs can stay enabled.
+  Keep the same gameplay packs enabled when loading the colony.
 
 Using it
 1. Enable Mixed Atmospheres in Mods and restart when ONI asks.
-2. Start a NEW base-game or Spaced Out! colony. The mod takes over every gas
+2. Start a NEW colony. The mod takes over every gas
    and liquid in it from the first moment.
 3. Colonies started without the mod keep ONI's own simulation.
 4. Optional: Mods > Mixed Atmospheres > Settings. Gameplay opens first.

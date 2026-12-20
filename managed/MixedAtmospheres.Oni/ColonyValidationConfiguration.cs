@@ -12,26 +12,6 @@ namespace MixedAtmospheres.Oni
         internal static readonly string[] All = { "f1", "f2", "f3", "f4", "f5" };
     }
 
-    internal static class ColonyDlcSelection
-    {
-        // Keep this bit order with tools/oni_dlc.py. Empty is ONI's vanilla ID.
-        internal static readonly string[] Ids = { "EXPANSION1_ID", "DLC2_ID", "DLC3_ID", "DLC4_ID", "DLC5_ID" };
-        internal static int Mask(string[] identities)
-        {
-            if (identities == null || identities.Any(id => id == null) || identities.Distinct(StringComparer.Ordinal).Count() != identities.Length)
-                throw new InvalidDataException("Missing or repeated active DLC identities.");
-            var mask = 0;
-            foreach (var id in identities)
-            {
-                if (id.Length == 0) continue;
-                var bit = Array.IndexOf(Ids, id);
-                if (bit < 0) throw new InvalidDataException("Unknown active DLC identity: " + id);
-                mask |= 1 << bit;
-            }
-            return mask;
-        }
-    }
-
     // Explicit private development request read from colony-validation.json.
     // Parsing and the limits that need no live game state stay engine-free so
     // the same rules can be tested without Unity or a native simulator.
@@ -101,7 +81,7 @@ namespace MixedAtmospheres.Oni
         internal static readonly string[] VanillaScenarios = { "spaced-out-reactor-meltdown", "natural-sublimation", "vent-duty", "message-edges", "germ-cleaner", "rephysicalized", "every-rocket-building", "every-living-1", "every-living-2", "every-living-3", "every-building", "every-building-1", "every-building-2", "every-building-3", "every-building-4" };
         internal static readonly string[] Scenarios = { "activity-lifecycle", "spaced-out-worlds", "spaced-out-rocket", "spaced-out-rocket-ports", "spaced-out-input-flush", "spaced-out-rocket-retire", "spaced-out-warp-ports", "spaced-out-rocket-flight", "spaced-out-cargo-gas", "spaced-out-cargo-liquid", "spaced-out-rocket-abandon", "spaced-out-critters", "spaced-out-plants", "spaced-out-radiation", "spaced-out-hep", "spaced-out-reactor", "spaced-out-reactor-meltdown", "spaced-out-engine-exhaust", "spaced-out-sublimation-station", "spaced-out-centrifuge", "spaced-out-sludge-press", "spaced-out-landers", "spaced-out-poi-harvest", "spaced-out-rail-gun", "spaced-out-comets-geysers", "spaced-out-vacuum-pocket", "spaced-out-intakes", "spaced-out-dehydrator", "dlc-fluid-readers", "terrain", "heat", "phase", "freeze-melt", "deoxidizer", "playtest-ui", "playtest-diffusers", "playtest-pump-vent", "pipes",
             "door", "storage-options", "sublimation", "natural-sublimation", "falling", "terrain-order", "breathing", "breath-particle", "airflow", "flood-pocket", "flood-co2-corner", "liquid-settling", "pool-step", "sealed-drain", "side-opening", "face-forces", "shown-liquid", "electrolysis", "vent-overpressure", "space-heater",
-            "bottle-emptier", "gas-generator", "building-emitter", "message-edges", "germ-cleaner", "rephysicalized", "every-rocket-building", "every-living-1", "every-living-2", "every-living-3", "every-building", "every-building-1", "every-building-2", "every-building-3", "every-building-4", "germs", "puft", "plant", "wheezewort", "wild-wheezewort", "life-support", "mask-station", "polymer-press", "oxyfern", "debris-heat", "building-melt", "byproduct-merge", "geyser", "rocket-exhaust", "meteor", "sensor", "starting-air", "filter", "mixed-pipes", "mixed-pipe-filter", "mixed-pipe-boundary", "mixed-pipe-output", "mixed-pipe-teardown", "mixed-pipe-disconnected-save", "mixed-pipe-valves", "mixed-pipe-gas-vents", "mixed-pipe-biology", "mixed-pipe-all-germs", "mixed-pipe-save-guard", "mixed-pipe-pumps", "mixed-pipe-thermal", "mixed-pipe-cold", "windows-contact", "mixed-pipe-machines", "mixed-pipe-colony", "mixed-pipe-heat-machines", "mixed-conduction-panel", "mixed-pipe-retire", "mixed-pipe-readers", "mixed-pipe-owned-storage", "mixed-storage-transfer-heat", "mixed-storage-heat", "owned-storage-retirement", "owned-storage-active-outlet", "owned-storage-drained-save", "owned-storage-retired-save", "owned-storage-readers", "owned-storage-biology", "pipe-schedule", "pipe-body-rounding", "pipe-small-heat-save", "mixed-pipe-catalogue", "pacu", "liquid-pump", "pipe-throughput", "reservoir-mix", "vent-duty", "world-germs", "germ-oracle", "skimmer", "terrarium", "deodorizer", "rust-deoxidizer", "coal-generator", "oil-refinery", "electrolyzer-blocked", "hazards", "germ-exposure", "suit", "pitcher-pump", "storage-ledger", "fault-containment", "base", "full-colony-base", "full-colony-spacedout" };
+            "bottle-emptier", "gas-generator", "building-emitter", "message-edges", "germ-cleaner", "rephysicalized", "every-rocket-building", "every-living-1", "every-living-2", "every-living-3", "every-building", "every-building-1", "every-building-2", "every-building-3", "every-building-4", "germs", "puft", "plant", "wheezewort", "wild-wheezewort", "frosty-alveo-vera", "prehistoric-megafrond", "life-support", "mask-station", "polymer-press", "oxyfern", "debris-heat", "building-melt", "byproduct-merge", "geyser", "rocket-exhaust", "meteor", "sensor", "starting-air", "filter", "mixed-pipes", "mixed-pipe-filter", "mixed-pipe-boundary", "mixed-pipe-output", "mixed-pipe-teardown", "mixed-pipe-disconnected-save", "mixed-pipe-valves", "mixed-pipe-gas-vents", "mixed-pipe-biology", "mixed-pipe-all-germs", "mixed-pipe-save-guard", "mixed-pipe-pumps", "mixed-pipe-thermal", "mixed-pipe-cold", "windows-contact", "mixed-pipe-machines", "mixed-pipe-colony", "mixed-pipe-heat-machines", "mixed-conduction-panel", "mixed-pipe-retire", "mixed-pipe-readers", "mixed-pipe-owned-storage", "mixed-storage-transfer-heat", "mixed-storage-heat", "owned-storage-retirement", "owned-storage-active-outlet", "owned-storage-drained-save", "owned-storage-retired-save", "owned-storage-readers", "owned-storage-biology", "pipe-schedule", "pipe-body-rounding", "pipe-small-heat-save", "mixed-pipe-catalogue", "pacu", "liquid-pump", "pipe-throughput", "reservoir-mix", "vent-duty", "world-germs", "germ-oracle", "skimmer", "terrarium", "deodorizer", "rust-deoxidizer", "coal-generator", "oil-refinery", "electrolyzer-blocked", "hazards", "germ-exposure", "suit", "pitcher-pump", "storage-ledger", "fault-containment", "base", "full-colony-base", "full-colony-spacedout" };
         internal static readonly string[] Modes =
         {
             "snapshot-copy", "native-observer", "native-import-domain", "native-liquid-import-domain", "native-domain",

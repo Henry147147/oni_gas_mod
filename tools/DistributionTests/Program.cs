@@ -5,8 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using MixedAtmospheres.Oni;
 
-// Refusal decisions for platforms and gameplay packs that are not installed
-// here (docs/game-update-resilience.md#refusals). No game files are needed.
+// Platform and gameplay pack decisions (docs/game-update-resilience.md#refusals). No game files are needed.
 static class Program
 {
     private static int checks;
@@ -27,31 +26,26 @@ static class Program
 
     private static void Packs()
     {
-        static bool Cosmetic(string id) => id == "COSMETIC1_ID";
+        static bool Cosmetic(string id) => id == "COSMETIC1_ID" || id == "COSMETIC2_ID";
         Check(ModAdmission.UnsupportedPacks(null, Cosmetic).Length == 0, "no packs");
-        Check(ModAdmission.UnsupportedPacks(new[] { "" }, Cosmetic).Length == 0, "base game");
-        Check(ModAdmission.UnsupportedPacks(new[] { "EXPANSION1_ID" }, Cosmetic).Length == 0, "Spaced Out!");
-        Check(ModAdmission.UnsupportedPacks(new[] { "EXPANSION1_ID", "COSMETIC1_ID" }, Cosmetic).Length == 0, "cosmetic packs allowed");
-        foreach (var pack in new[] { "DLC2_ID", "DLC3_ID", "DLC4_ID", "DLC5_ID" })
+        var packs = new[] { "EXPANSION1_ID", "DLC2_ID", "DLC3_ID", "DLC4_ID", "DLC5_ID" };
+        for (var mask = 0; mask < 32; ++mask)
         {
-            var refused = ModAdmission.UnsupportedPacks(new[] { "EXPANSION1_ID", pack }, Cosmetic);
-            Check(refused.SequenceEqual(new[] { pack }), pack + " refused with Spaced Out!");
-            Check(ModAdmission.UnsupportedPacks(new[] { pack }, Cosmetic).SequenceEqual(new[] { pack }), pack + " refused alone");
-            Check(ModAdmission.PackName(pack).StartsWith("The ", StringComparison.Ordinal) && ModAdmission.PackName(pack).EndsWith(" Pack", StringComparison.Ordinal), "named: " + pack);
+            var selected = packs.Where((id, bit) => (mask & (1 << bit)) != 0).ToArray();
+            Check(ModAdmission.UnsupportedPacks(selected, Cosmetic).Length == 0, "gameplay mask " + mask);
+            var active = selected.Concat(new[] { "", "COSMETIC1_ID", "COSMETIC2_ID" });
+            Check(ModAdmission.UnsupportedPacks(active, Cosmetic).Length == 0, "cosmetics with mask " + mask);
+            var unsupported = ModAdmission.UnsupportedPacks(active.Concat(new[] { "DLC7_ID", "DLC6_ID", "DLC7_ID" }), Cosmetic);
+            Check(unsupported.SequenceEqual(new[] { "DLC6_ID", "DLC7_ID" }), "only unknown packs, sorted and distinct");
         }
-        Check(ModAdmission.UnsupportedPacks(new[] { "DLC6_ID" }, Cosmetic).SequenceEqual(new[] { "DLC6_ID" }), "unknown future pack refused");
-        var all = ModAdmission.UnsupportedPacks(new[] { "DLC5_ID", "EXPANSION1_ID", "DLC2_ID", "DLC3_ID", "DLC2_ID", "DLC4_ID", "COSMETIC1_ID" }, Cosmetic);
-        Check(all.SequenceEqual(new[] { "DLC2_ID", "DLC3_ID", "DLC4_ID", "DLC5_ID" }), "stable, distinct order");
-        var one = ModAdmission.PacksMenuNotice(new[] { "DLC2_ID" });
-        Check(one.Contains("The Frosty Planet Pack is active") && one.Contains("turn that pack off") && one.Contains("base game and Spaced Out! only"), one);
-        var many = ModAdmission.PacksMenuNotice(all);
-        Check(many.Contains("The Frosty Planet Pack, The Bionic Booster Pack, The Prehistoric Planet Pack and The Aquatic Planet Pack are active") &&
-              many.Contains("turn those packs off"), many);
-        var colony = ModAdmission.PacksColonyNotice(new[] { "DLC3_ID" });
-        Check(colony.Contains("keeps ONI's own gases and liquids") && colony.Contains("The Bionic Booster Pack is active"), colony);
-        var load = ModAdmission.PacksLoadRefusal(new[] { "DLC4_ID", "DLC5_ID" });
-        Check(load.Contains("The Prehistoric Planet Pack and The Aquatic Planet Pack are active") && load.Contains("has not been changed"), load);
-        Check(ModAdmission.PackName("DLC9_ID") == "DLC9_ID", "unknown pack keeps its ID");
+        var one = ModAdmission.PacksMenuNotice(new[] { "DLC6_ID" });
+        Check(one.Contains("does not support DLC6_ID") && one.Contains("turn that pack off"), one);
+        var many = ModAdmission.PacksMenuNotice(new[] { "DLC6_ID", "DLC7_ID" });
+        Check(many.Contains("DLC6_ID and DLC7_ID") && many.Contains("turn those packs off"), many);
+        var colony = ModAdmission.PacksColonyNotice(new[] { "DLC6_ID" });
+        Check(colony.Contains("keeps ONI's own gases and liquids") && colony.Contains("DLC6_ID"), colony);
+        var load = ModAdmission.PacksLoadRefusal(new[] { "DLC6_ID", "DLC7_ID" });
+        Check(load.Contains("DLC6_ID and DLC7_ID") && load.Contains("has not been changed"), load);
     }
 
     private static void Duplicates()

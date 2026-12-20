@@ -6,9 +6,8 @@ namespace MixedAtmospheres.Oni
 {
     internal static partial class ColonyScenarios
     {
-        private static GameObject? aquaticReaderCreature;
-        // Query controls only: exact bionic tank storage and the remaining
-        // ecosystem conversions have their own acceptance requirements.
+        private static GameObject? aquaticReaderCreature, bionicReader;
+        private static System.Action? checkBionicRefill;
         private static void DlcFluidReaders(int frame)
         {
             if(Once(0,"DLC mixture query arena"))
@@ -17,6 +16,8 @@ namespace MixedAtmospheres.Oni
                 // by moles), which predates the toxic gas limit (default 5%).
                 PinColonySettings((SettingCatalog.ToxicLimit,1.0));
                 aquaticReaderCreature=null;
+                bionicReader=null;
+                checkBionicRefill=null;
                 Arena((x,y)=>x==4?(SimHashes.Unobtanium,20000f,300f):
                     x<4?(SimHashes.ChlorineGas,1f,300f):(SimHashes.Oxygen,1.2f,300f));
             }
@@ -68,13 +69,80 @@ namespace MixedAtmospheres.Oni
                     $"shown {Grid.Element[water].id}, liquid fraction {view.LiquidFraction:R}, queries {ColonyDlcFluidReaders.AquaticReads}");
                 if(DlcManager.GetActiveDLCIds().Contains("DLC5_ID"))
                 {
-                    var monitor=aquaticReaderCreature==null?null:aquaticReaderCreature.GetSMI<AquaticCreatureSuffocationMonitor.Instance>();
-                    Record("Aquatic creature's own suffocation monitor accepts the mixture habitat",monitor!=null&&monitor.CanBreath(),
-                        aquaticReaderCreature==null?"creature missing":$"cell {Grid.PosToCell(aquaticReaderCreature)}, monitor present {monitor!=null}");
+                    // Puffer fish decide whether to flop using the liquid at their feet.
+                    // Place the fish on the floor for both decisions so that swimming
+                    // above it cannot skip the monitor's substantial-liquid check.
+                    var fish = aquaticReaderCreature ?? throw new InvalidOperationException("The puffer fish did not spawn.");
+                    fish.transform.SetPosition(Grid.CellToPosCBC(water, Grid.SceneLayer.Creatures));
+                    var monitor = fish.GetSMI<FlopMonitor.Instance>();
+                    var reads = ColonyDlcFluidReaders.AquaticReads;
+                    var swimming = monitor != null && !monitor.ShouldBeginFlopping();
+                    var queries = ColonyDlcFluidReaders.AquaticReads - reads;
+                    fish.transform.SetPosition(Grid.CellToPosCBC(Cell(2, 0), Grid.SceneLayer.Creatures));
+                    var dry = monitor != null && monitor.ShouldBeginFlopping();
+                    Record("the puffer fish flops only outside the liquid mixture", swimming && queries > 0 && dry,
+                        $"monitor present {monitor != null}, swimming {swimming}, liquid queries {queries}, flops on land {dry}");
                 }
                 if(aquaticReaderCreature!=null)Util.KDestroyGameObject(aquaticReaderCreature);
+                if (!DlcManager.GetActiveDLCIds().Contains("DLC3_ID")) { Finish(); return; }
+                bionicReader = new MinionStartingStats(BionicMinionConfig.MODEL, false)
+                    .Deliver(Grid.CellToPosCBC(Cell(1, 0), Grid.SceneLayer.Move));
+            }
+            if (Once(20, "absorb minority oxygen into a bionic tank"))
+                checkBionicRefill = BeginBionicRefill(bionicReader!);
+            if (Once(26, "check the bionic refill receipt"))
+            {
+                checkBionicRefill!();
+                checkBionicRefill = null;
+                bionicReader = null;
+                LedgersClosed("bionic oxygen refill");
                 Finish();
             }
+        }
+
+        // Run one update of the game's real refill chore. The bionic keeps
+        // breathing from its tank, so observe the credit at the storage change.
+        private static System.Action BeginBionicRefill(GameObject duplicant)
+        {
+            var tank = duplicant.GetSMI<BionicOxygenTankMonitor.Instance>()
+                ?? throw new InvalidOperationException("The bionic duplicant has no oxygen tank monitor.");
+            tank.storage.ConsumeIgnoringDisease(GameTags.Breathable, 5f);
+            const float dt = .2f;
+            var requested = dt * BionicMassOxygenAbsorbChore.ABSORB_RATE;
+            if (!BionicOxygenTankMonitor.AreOxygenLevelsSafe(tank) || tank.SpaceAvailableInTank < requested)
+                throw new InvalidOperationException("The bionic tank needs room for one noncritical refill.");
+            var element = BionicMassOxygenAbsorbChore.GetNearBreathableElement(Grid.PosToCell(duplicant),
+                BionicMassOxygenAbsorbChore.ABSORB_RANGE, out var cell);
+            Record("the bionic intake finds oxygen under the chlorine projection",
+                element == SimHashes.Oxygen && Grid.Element[cell].id == SimHashes.ChlorineGas,
+                $"cell {cell}, shown {Grid.Element[cell].id}, selected {element}");
+
+            double Chamber(SimHashes id) => Enumerable.Range(0, 4).Sum(x => Enumerable.Range(0, Height).Sum(y => SpeciesMass(Cell(x, y), id)));
+            var oxygen = Chamber(SimHashes.Oxygen);
+            var chlorine = Chamber(SimHashes.ChlorineGas);
+            var chore = new BionicMassOxygenAbsorbChore(tank.master, false);
+            var previous = tank.storage.GetMassAvailable(SimHashes.Oxygen);
+            float before = 0, after = 0;
+            var credits = 0;
+            void ObserveTank(GameObject item)
+            {
+                var current = tank.storage.GetMassAvailable(SimHashes.Oxygen);
+                if (current > previous) { ++credits; before = previous; after = current; }
+                previous = current;
+            }
+            tank.storage.OnStorageChange += ObserveTank;
+            BionicMassOxygenAbsorbChore.AbsorbUpdate(chore.smi, dt);
+            return () =>
+            {
+                tank.storage.OnStorageChange -= ObserveTank;
+                chore.Cancel("Bionic refill check complete");
+                var taken = oxygen - Chamber(SimHashes.Oxygen);
+                var other = chlorine - Chamber(SimHashes.ChlorineGas);
+                Record("the bionic tank receives the oxygen removed from the mixture once",
+                    Math.Abs(taken - requested) < 1e-6 && Math.Abs(other) < 1e-6 && credits == 1 &&
+                    BitConverter.SingleToInt32Bits(after) == BitConverter.SingleToInt32Bits(before + requested),
+                    $"requested {requested:R} kg, removed {taken:R} kg oxygen and {other:R} kg chlorine, tank {before:R} to {after:R} kg in {credits} credits");
+            };
         }
     }
 }

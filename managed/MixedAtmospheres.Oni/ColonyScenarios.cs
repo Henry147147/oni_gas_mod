@@ -142,6 +142,8 @@ namespace MixedAtmospheres.Oni
                     case "plant": Plant(frame); break;
                     case "wheezewort": Wheezewort(frame); break;
                     case "wild-wheezewort": WildWheezewort(frame); break;
+                    case "frosty-alveo-vera": PlanetPackPlant(frame, true); break;
+                    case "prehistoric-megafrond": PlanetPackPlant(frame, false); break;
                     case "life-support": LifeSupport(frame); break;
                     case "mask-station": MaskStation(frame); break;
                     case "polymer-press": PolymerPress(frame); break;

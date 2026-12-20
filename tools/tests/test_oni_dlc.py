@@ -16,6 +16,7 @@ class DlcSelectionTests(unittest.TestCase):
             enabled = dlc.ids_for_mask(mask)
             seen.add(tuple(enabled))
             self.assertEqual(dlc.mask_for_ids(enabled), mask)
+            self.assertEqual(dlc.mask_for_ids(["COSMETIC1_ID", *enabled, "COSMETIC2_ID"]), mask)
             self.assertEqual(dlc.mask_for_ids(["", *enabled]), mask)
             text = dlc.preferences(mask)
             for identity in dlc.DLC_IDS:
@@ -31,7 +32,7 @@ class DlcSelectionTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 dlc.ids_for_mask(value)
         for identities in (None, {}, "DLC2_ID", [None], ["VANILLA_ID"], ["DLC6_ID"],
-                           ["DLC2_ID", "DLC2_ID"], ["", ""]):
+                           ["COSMETIC1_ID", "COSMETIC1_ID"], ["COSMETIC3_ID"], ["DLC2_ID", "DLC2_ID"], ["", ""]):
             with self.subTest(ids=identities), self.assertRaises(ValueError):
                 dlc.mask_for_ids(identities)
 

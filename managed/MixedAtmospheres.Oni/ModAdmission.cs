@@ -13,23 +13,11 @@ namespace MixedAtmospheres.Oni
     internal static class ModAdmission
     {
         internal const string Title = "Mixed Atmospheres";
-        internal const string SpacedOutId = "EXPANSION1_ID";
 
         // " on Moono <release>" while the game runs on Moono (MoonoHost.OnHost,
         // set by Mod.OnLoad), so that every refusal and the verified line say
         // so; empty on Unity's player.
         internal static string Host = "";
-
-        // Gameplay packs this release supports: the base game ("") and Spaced
-        // Out! (user decision 2026-10-27). Cosmetic-only packs never change
-        // gases or liquids, so they are allowed.
-        private static readonly Dictionary<string, string> PackNames = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["DLC2_ID"] = "The Frosty Planet Pack",
-            ["DLC3_ID"] = "The Bionic Booster Pack",
-            ["DLC4_ID"] = "The Prehistoric Planet Pack",
-            ["DLC5_ID"] = "The Aquatic Planet Pack",
-        };
 
         // Null when this process can run the mod; otherwise the reason.
         internal static string? PlatformRefusal(bool windows, bool linux, Architecture process, int pointerBytes, string description)
@@ -44,39 +32,31 @@ namespace MixedAtmospheres.Oni
             RuntimeInformation.IsOSPlatform(OSPlatform.Windows), RuntimeInformation.IsOSPlatform(OSPlatform.Linux),
             RuntimeInformation.ProcessArchitecture, IntPtr.Size, RuntimeInformation.OSDescription);
 
-        // Active gameplay packs other than the base game and Spaced Out!, in a
-        // stable order. An unknown future pack is unsupported unless the game
-        // marks it cosmetic.
+        // Accept every combination of the five known gameplay packs. Keep
+        // unrecognized gameplay content out of both new and restored colonies.
         internal static string[] UnsupportedPacks(IEnumerable<string>? activeIds, Func<string, bool> isCosmetic)
         {
             if (activeIds == null) return Array.Empty<string>();
-            return activeIds.Where(id => id != null && id.Length != 0 && id != SpacedOutId && !isCosmetic(id))
+            return activeIds.Where(id => id != null && id.Length != 0 && !ColonyDlcSelection.Ids.Contains(id) && !isCosmetic(id))
                 .Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).ToArray();
         }
-
-        internal static string PackName(string id) => PackNames.TryGetValue(id, out var name) ? name : id;
-
-        internal static string PackList(IReadOnlyList<string> ids) => Joined(ids.Select(PackName).ToArray());
 
         // "A", "A and B", "A, B and C".
         private static string Joined(string[] names) => names.Length <= 1 ? string.Concat(names) :
             string.Join(", ", names, 0, names.Length - 1) + " and " + names[names.Length - 1];
 
-        // Shown at the main menu while unsupported packs are active.
+        private static string UnsupportedContent(IReadOnlyList<string> ids) =>
+            "Mixed Atmospheres does not support " + Joined(ids.ToArray()) + ".";
+
         internal static string PacksMenuNotice(IReadOnlyList<string> ids) =>
-            "Mixed Atmospheres supports the base game and Spaced Out! only. " + PackList(ids) + (ids.Count == 1 ? " is" : " are") +
-            " active, so new colonies keep ONI's own gases and liquids and Mixed Atmospheres colonies cannot be loaded.\n\n" +
-            "To use Mixed Atmospheres, turn " + (ids.Count == 1 ? "that pack" : "those packs") + " off in the main menu's content settings and start a new colony.";
+            UnsupportedContent(ids) + " New colonies keep ONI's own gases and liquids and Mixed Atmospheres colonies cannot be loaded.\n\n" +
+            "To use Mixed Atmospheres, turn " + (ids.Count == 1 ? "that pack" : "those packs") + " off in the main menu's content settings.";
 
-        // Shown when a new colony starts with unsupported packs active.
         internal static string PacksColonyNotice(IReadOnlyList<string> ids) =>
-            "Mixed Atmospheres supports the base game and Spaced Out! only, and " + PackList(ids) + (ids.Count == 1 ? " is" : " are") +
-            " active. This colony keeps ONI's own gases and liquids; Mixed Atmospheres will not take it over.";
+            UnsupportedContent(ids) + " This colony keeps ONI's own gases and liquids. Mixed Atmospheres will not take it over.";
 
-        // Why a Mixed Atmospheres colony save cannot be opened with these packs.
         internal static string PacksLoadRefusal(IReadOnlyList<string> ids) =>
-            "This colony uses Mixed Atmospheres, which supports the base game and Spaced Out! only, but " + PackList(ids) +
-            (ids.Count == 1 ? " is" : " are") + " active. Turn " + (ids.Count == 1 ? "that pack" : "those packs") +
+            UnsupportedContent(ids) + " This colony requires Mixed Atmospheres. Turn " + (ids.Count == 1 ? "that pack" : "those packs") +
             " off in the main menu's content settings, then load the colony again. The save has not been changed.";
 
         // A colony whose gases and liquids are not this game's: the envelope's

@@ -1354,10 +1354,8 @@
         "opcode": "call",
         "target": "SimMessages.AddRemoveSubstance"
       },
-      "playtest": "out",
-      "playtest_disposition": "refused-pack",
-      "playtest_pack": "Aquatic",
-      "playtest_reason": "refused pack: a colony with it active stays on ONI's own simulation and shows a notice (The Aquatic Planet Pack (DLC5_ID); not installed here)"
+      "playtest": "in",
+      "playtest_system": "aquatic-geysers"
     },
     {
       "id": "callsite/30b05e23af3d6f918b17",
@@ -1924,10 +1922,8 @@
         "opcode": "call",
         "target": "SimMessages.AddRemoveSubstance"
       },
-      "playtest": "out",
-      "playtest_disposition": "refused-pack",
-      "playtest_pack": "Aquatic",
-      "playtest_reason": "refused pack: a colony with it active stays on ONI's own simulation and shows a notice (The Aquatic Planet Pack (DLC5_ID); not installed here)"
+      "playtest": "in",
+      "playtest_system": "aquatic-squid"
     },
     {
       "id": "callsite/49aac5d35f92fdbc94b0",
@@ -2179,10 +2175,8 @@
         "opcode": "call",
         "target": "SimMessages.AddRemoveSubstance"
       },
-      "playtest": "out",
-      "playtest_disposition": "refused-pack",
-      "playtest_pack": "Bionic",
-      "playtest_reason": "refused pack: a colony with it active stays on ONI's own simulation and shows a notice (The Bionic Booster Pack (DLC3_ID); not installed here)"
+      "playtest": "in",
+      "playtest_system": "bionic-electrobanks"
     },
     {
       "id": "callsite/579f5737e08eeab74133",
@@ -2197,10 +2191,8 @@
         "opcode": "call",
         "target": "SimMessages.ModifyElementEmitter"
       },
-      "playtest": "out",
-      "playtest_disposition": "refused-pack",
-      "playtest_pack": "Frosty",
-      "playtest_reason": "refused pack: a colony with it active stays on ONI's own simulation and shows a notice (The Frosty Planet Pack (DLC2_ID); not installed here)"
+      "playtest": "in",
+      "playtest_system": "frosty-geothermal"
     },
     {
       "id": "callsite/57d4891618ea78b8c5fc",
@@ -2510,10 +2502,8 @@
         "opcode": "call",
         "target": "SimMessages.AddRemoveSubstance"
       },
-      "playtest": "out",
-      "playtest_disposition": "refused-pack",
-      "playtest_pack": "Bionic",
-      "playtest_reason": "refused pack: a colony with it active stays on ONI's own simulation and shows a notice (The Bionic Booster Pack (DLC3_ID); not installed here)"
+      "playtest": "in",
+      "playtest_system": "bionic-gunk"
     },
     {
       "id": "callsite/6ce0d9f49b15dcf44976",
@@ -2882,7 +2872,7 @@
       "owner": "custom-fluid",
       "adapter": "GameplayTransactionAdapters",
       "acceptance": "callsite-transaction",
-      "status": "implemented",
+      "status": "unimplemented",
       "fact": {
         "method": "EntityConduitConsumer.Consume",
         "offset": 711,
@@ -2890,13 +2880,7 @@
         "target": "SimMessages.AddRemoveSubstance"
       },
       "playtest": "in",
-      "playtest_system": "conduits",
-      "implementation": [
-        "managed/MixedAtmospheres.Oni/ColonyMachines.cs",
-        "managed/MixedAtmospheres.Oni/ColonyActors.cs",
-        "native/src/oni_colony.cpp"
-      ],
-      "playtest_check": "in-game scenarios `pipes`, `liquid-pump`, `vent-overpressure`, `vent-duty` (docs/colony-owner.md#scenarios) pass with the owner's ledgers closed"
+      "playtest_system": "frosty-geothermal"
     },
     {
       "id": "callsite/82651d017fc818055382",
@@ -3363,10 +3347,8 @@
         "opcode": "call",
         "target": "SimMessages.ReplaceElement"
       },
-      "playtest": "out",
-      "playtest_disposition": "refused-pack",
-      "playtest_pack": "Bionic",
-      "playtest_reason": "refused pack: a colony with it active stays on ONI's own simulation and shows a notice (The Bionic Booster Pack (DLC3_ID); not installed here)"
+      "playtest": "in",
+      "playtest_system": "bionic-electrobanks"
     },
     {
       "id": "callsite/942aeca168c245119c07",
@@ -3957,10 +3939,8 @@
         "opcode": "call",
         "target": "SimMessages.ConsumeMass"
       },
-      "playtest": "out",
-      "playtest_disposition": "refused-pack",
-      "playtest_pack": "Bionic",
-      "playtest_reason": "refused pack: a colony with it active stays on ONI's own simulation and shows a notice (The Bionic Booster Pack (DLC3_ID); not installed here)"
+      "playtest": "in",
+      "playtest_system": "pack-fluid-readers"
     },
     {
       "id": "callsite/ad8154264691961bf693",
@@ -4019,10 +3999,8 @@
         "opcode": "call",
         "target": "SimMessages.AddRemoveSubstance"
       },
-      "playtest": "out",
-      "playtest_disposition": "refused-pack",
-      "playtest_pack": "Frosty",
-      "playtest_reason": "refused pack: a colony with it active stays on ONI's own simulation and shows a notice (The Frosty Planet Pack (DLC2_ID); not installed here)"
+      "playtest": "in",
+      "playtest_system": "frosty-comets"
     },
     {
       "id": "callsite/b238066badf7bbc6f8d1",
@@ -4849,10 +4827,8 @@
         "opcode": "call",
         "target": "SimMessages.AddElementEmitter"
       },
-      "playtest": "out",
-      "playtest_disposition": "refused-pack",
-      "playtest_pack": "Frosty",
-      "playtest_reason": "refused pack: a colony with it active stays on ONI's own simulation and shows a notice (The Frosty Planet Pack (DLC2_ID); not installed here)"
+      "playtest": "in",
+      "playtest_system": "frosty-geothermal"
     },
     {
       "id": "callsite/e0109f426563d96c0aa0",
@@ -4951,10 +4927,8 @@
         "opcode": "call",
         "target": "SimMessages.EmitMass"
       },
-      "playtest": "out",
-      "playtest_disposition": "refused-pack",
-      "playtest_pack": "Bionic",
-      "playtest_reason": "refused pack: a colony with it active stays on ONI's own simulation and shows a notice (The Bionic Booster Pack (DLC3_ID); not installed here)"
+      "playtest": "in",
+      "playtest_system": "bionic-overflow"
     },
     {
       "id": "callsite/e40c4acf5162bb75e808",
@@ -5142,10 +5116,8 @@
         "opcode": "call",
         "target": "SimMessages.AddRemoveSubstance"
       },
-      "playtest": "out",
-      "playtest_disposition": "refused-pack",
-      "playtest_pack": "Frosty",
-      "playtest_reason": "refused pack: a colony with it active stays on ONI's own simulation and shows a notice (The Frosty Planet Pack (DLC2_ID); not installed here)"
+      "playtest": "in",
+      "playtest_system": "frosty-ice-kettle"
     },
     {
       "id": "callsite/f8c1214511efa557cee5",
@@ -60432,17 +60404,16 @@
       "owner": "custom-fluid",
       "adapter": "AquaticAdapter",
       "acceptance": "biology",
-      "status": "implemented",
+      "status": "unimplemented",
       "fact": {
         "description": "Aquatic critters and plants: intake, excretion and conversions in liquid."
       },
       "playtest": "in",
       "playtest_system": "aquatic-ecosystems",
-      "implementation": [
-        "managed/MixedAtmospheres.Oni/ColonyOwner.cs",
-        "native/src/oni_colony.cpp"
-      ],
-      "playtest_check": "in-game scenarios `pacu` (docs/colony-owner.md#scenarios) pass with the owner's ledgers closed"
+      "playtest_requires": [
+        "pack-fluid-readers",
+        "aquatic-squid"
+      ]
     },
     {
       "id": "system/backwalls",
@@ -60471,10 +60442,14 @@
       "fact": {
         "description": "Bionic intake, oxygen storage, oxygen packs and DLC conversions."
       },
-      "playtest": "out",
-      "playtest_disposition": "refused-pack",
-      "playtest_pack": "Bionic",
-      "playtest_reason": "refused pack: a colony with it active stays on ONI's own simulation and shows a notice (The Bionic Booster Pack (DLC3_ID); not installed here)"
+      "playtest": "in",
+      "playtest_system": "bionics",
+      "playtest_requires": [
+        "pack-fluid-readers",
+        "bionic-overflow",
+        "bionic-gunk",
+        "bionic-electrobanks"
+      ]
     },
     {
       "id": "system/building-melting",
@@ -60579,18 +60554,15 @@
       "owner": "custom-fluid",
       "adapter": "ConduitAdapter",
       "acceptance": "transport",
-      "status": "implemented",
+      "status": "unimplemented",
       "fact": {
         "description": "Pipes, valves, bridges, packets, contents, temperature events and packet dumping."
       },
       "playtest": "in",
       "playtest_system": "conduits",
-      "implementation": [
-        "managed/MixedAtmospheres.Oni/ColonyMachines.cs",
-        "managed/MixedAtmospheres.Oni/ColonyActors.cs",
-        "native/src/oni_colony.cpp"
-      ],
-      "playtest_check": "in-game scenarios `pipes`, `liquid-pump`, `vent-overpressure`, `vent-duty` (docs/colony-owner.md#scenarios) pass with the owner's ledgers closed"
+      "playtest_requires": [
+        "frosty-geothermal"
+      ]
     },
     {
       "id": "system/critters",
@@ -60598,20 +60570,16 @@
       "owner": "custom-fluid",
       "adapter": "CritterAdapter",
       "acceptance": "biology",
-      "status": "implemented",
+      "status": "unimplemented",
       "fact": {
         "description": "All critter intake, breathing, excretion and transformations."
       },
       "playtest": "in",
       "playtest_system": "critters",
       "playtest_requires": [
-        "spaced-out-critters"
-      ],
-      "implementation": [
-        "managed/MixedAtmospheres.Oni/ColonyActors.cs",
-        "native/src/oni_colony.cpp"
-      ],
-      "playtest_check": "in-game scenarios `puft` (docs/colony-owner.md#scenarios) pass with the owner's ledgers closed; also spaced-out-critters"
+        "spaced-out-critters",
+        "aquatic-squid"
+      ]
     },
     {
       "id": "system/disease",
@@ -60811,17 +60779,16 @@
       "owner": "custom-fluid",
       "adapter": "GeyserAdapter",
       "acceptance": "environment",
-      "status": "implemented",
+      "status": "unimplemented",
       "fact": {
         "description": "Geysers, volcanoes and geothermal vents with external source ledgers."
       },
       "playtest": "in",
       "playtest_system": "geysers",
-      "implementation": [
-        "managed/MixedAtmospheres.Oni/ColonyActors.cs",
-        "native/src/oni_colony.cpp"
-      ],
-      "playtest_check": "in-game scenarios `geyser` (docs/colony-owner.md#scenarios) pass with the owner's ledgers closed"
+      "playtest_requires": [
+        "frosty-geothermal",
+        "aquatic-geysers"
+      ]
     },
     {
       "id": "system/heating-cooling",
@@ -60829,18 +60796,15 @@
       "owner": "custom-fluid",
       "adapter": "ThermalMachineAdapter",
       "acceptance": "conversion",
-      "status": "implemented",
+      "status": "unimplemented",
       "fact": {
         "description": "Cooling, heating, heat pumps and phase-change equipment."
       },
       "playtest": "in",
       "playtest_system": "heating-cooling",
-      "implementation": [
-        "native/src/oni_colony.cpp",
-        "native/src/oni_backend.cpp",
-        "managed/MixedAtmospheres.Oni/ColonyActors.cs"
-      ],
-      "playtest_check": "in-game scenarios `heat`, `space-heater`, `wheezewort` (docs/colony-owner.md#scenarios) pass with the owner's ledgers closed"
+      "playtest_requires": [
+        "frosty-ice-kettle"
+      ]
     },
     {
       "id": "system/light",
@@ -60880,17 +60844,15 @@
       "owner": "custom-fluid/native-nonfluid",
       "adapter": "MeteorAdapter",
       "acceptance": "environment",
-      "status": "implemented",
+      "status": "unimplemented",
       "fact": {
         "description": "Meteor mass, impact heat and fluid outputs with external ledgers."
       },
       "playtest": "in",
       "playtest_system": "meteors",
-      "implementation": [
-        "managed/MixedAtmospheres.Oni/ColonyOwner.cs",
-        "native/src/oni_colony.cpp"
-      ],
-      "playtest_check": "in-game scenarios `meteor` (docs/colony-owner.md#scenarios) pass with the owner's ledgers closed"
+      "playtest_requires": [
+        "frosty-comets"
+      ]
     },
     {
       "id": "system/native-hook-coverage",
@@ -60934,20 +60896,17 @@
       "owner": "custom-fluid",
       "adapter": "PlantAdapter",
       "acceptance": "biology",
-      "status": "implemented",
+      "status": "unimplemented",
       "fact": {
         "description": "Plant intake, irrigation, transpiration and all DLC plant conversions."
       },
       "playtest": "in",
       "playtest_system": "plants",
       "playtest_requires": [
-        "spaced-out-plants"
-      ],
-      "implementation": [
-        "managed/MixedAtmospheres.Oni/ColonyActors.cs",
-        "native/src/oni_colony.cpp"
-      ],
-      "playtest_check": "in-game scenarios `plant`, `oxyfern` (docs/colony-owner.md#scenarios) pass with the owner's ledgers closed; also spaced-out-plants"
+        "spaced-out-plants",
+        "frosty-plants",
+        "prehistoric-plants"
+      ]
     },
     {
       "id": "system/pressure-damage",

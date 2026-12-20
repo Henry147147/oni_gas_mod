@@ -19,6 +19,7 @@ PACKS = (
     ("Aquatic", "DLC5_ID"),
 )
 DLC_IDS = tuple(identity for _, identity in PACKS)
+COSMETIC_IDS = ("COSMETIC1_ID", "COSMETIC2_ID")
 ALL_MASK = (1 << len(PACKS)) - 1
 
 
@@ -31,9 +32,9 @@ def ids_for_mask(mask: int) -> list[str]:
 def mask_for_ids(identities: list[str]) -> int:
     if not isinstance(identities, list) or any(not isinstance(item, str) for item in identities):
         raise ValueError("DLC evidence must contain a list of content IDs")
-    if len(set(identities)) != len(identities) or any(item not in (*DLC_IDS, "") for item in identities):
+    if len(set(identities)) != len(identities) or any(item not in (*DLC_IDS, *COSMETIC_IDS, "") for item in identities):
         raise ValueError("Unknown or repeated content ID in DLC evidence")
-    return sum(1 << DLC_IDS.index(item) for item in identities if item)
+    return sum(1 << DLC_IDS.index(item) for item in identities if item in DLC_IDS)
 
 
 def selection(mask: int) -> dict:

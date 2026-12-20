@@ -51,11 +51,12 @@ internal static class ColonyValidationLimitsTests
             {
                 var ids=ColonyDlcSelection.Ids.Where((id,bit)=>(mask&(1<<bit))!=0).ToArray();
                 check(ColonyDlcSelection.Mask(ids)==mask);
+                check(ColonyDlcSelection.Mask(ids.Concat(new[]{"COSMETIC1_ID","COSMETIC2_ID"}).ToArray())==mask);
                 check(ColonyDlcSelection.Mask(new[]{""}.Concat(ids).ToArray())==mask);
                 check(Valid(new ColonyValidationConfiguration{DlcMask=mask}).DlcMask==mask);
             }
             foreach(var mask in new[]{-2,32,int.MaxValue})reject(()=>Valid(new ColonyValidationConfiguration{DlcMask=mask}));
-            foreach(var ids in new[]{new[]{"DLC6_ID"},new[]{"VANILLA_ID"},new[]{"DLC2_ID","DLC2_ID"},new[]{"",""},new string[]{null!}})
+            foreach(var ids in new[]{new[]{"DLC6_ID"},new[]{"COSMETIC3_ID"},new[]{"COSMETIC1_ID","COSMETIC1_ID"},new[]{"VANILLA_ID"},new[]{"DLC2_ID","DLC2_ID"},new[]{"",""},new string[]{null!}})
                 reject(()=>ColonyDlcSelection.Mask(ids));
             reject(()=>ColonyDlcSelection.Mask(null!));
             check(Valid(new ColonyValidationConfiguration{Mode="colony-owner",DlcMask=1,Scenario="spaced-out-worlds"}).Scenario=="spaced-out-worlds");

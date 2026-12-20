@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import playtest_checklist as checklist
@@ -107,7 +108,7 @@ class PrivateReadinessTests(unittest.TestCase):
 
 
 class ReleaseScopeTests(unittest.TestCase):
-    """The release scope is the base game plus Spaced Out!; nothing stays unexplained."""
+    """The release scope covers all five gameplay DLCs and the base game."""
 
     def setUp(self):
         self.inventory = json.loads(checklist.INVENTORY.read_text())
@@ -144,35 +145,56 @@ class ReleaseScopeTests(unittest.TestCase):
             self.assertEqual((entry["playtest"], entry["status"]), ("out", "unimplemented"))
         self.assertFalse([item for item in base["entries"] if item.get("playtest_disposition")])
 
-    def test_refused_pack_entries_are_never_implemented(self):
-        refused = [entry for entry in self.inventory["entries"] if entry.get("playtest_disposition") == "refused-pack"]
-        self.assertIn(self.entries["system/bionics"], refused)
-        self.assertEqual({entry["playtest_pack"] for entry in refused}, {"Bionic", "Frosty", "Aquatic"})
-        for entry in refused:
-            self.assertEqual((entry["playtest"], entry["status"]), ("out", "unimplemented"))
-            self.assertIn("stays on ONI's own simulation", entry["playtest_reason"])
-            self.assertNotIn("implementation", entry)
-        bionic = {entry["fact"]["method"].split("+")[0].split(".")[0] for entry in refused if entry["kind"] == "managed-callsite" and entry["playtest_pack"] == "Bionic"}
-        self.assertEqual(bionic, checklist.REFUSED_CLASSES["Bionic"])
-        # Passing every scenario cannot implement a refused entry.
-        everything = {name for _, names in checklist.SCENARIO_SYSTEMS.values() for name in names}
-        candidate = copy.deepcopy(self.inventory)
-        passed, checklist.PASSED_SCENARIOS = checklist.PASSED_SCENARIOS, everything
-        before = copy.deepcopy(checklist.SYSTEMS)
-        try:
-            checklist.SYSTEMS.update(checklist.scenario_systems(everything))
-            checklist.apply(candidate, self.base, self.spaced_out)
-        finally:
-            checklist.PASSED_SCENARIOS = passed
-            checklist.SYSTEMS.clear(); checklist.SYSTEMS.update(before)
-        for entry in candidate["entries"]:
-            if entry["playtest"] == "out": self.assertEqual(entry["status"], "unimplemented")
+    def test_pack_callsites_and_bionics_are_in_scope_and_require_their_own_evidence(self):
+        expected = {
+            "BaseSquidConfig": "aquatic-squid", "BreathingGeyser": "aquatic-geysers",
+            "GunkMonitor": "bionic-gunk", "Electrobank": "bionic-electrobanks",
+            "SelfChargingElectrobank": "bionic-electrobanks", "IceKettle": "frosty-ice-kettle",
+            "SpaceTreeSeededComet": "frosty-comets", "GeothermalVent": "frosty-geothermal",
+            "EntityConduitConsumer": "frosty-geothermal",
+            "BionicMassOxygenAbsorbChore.AbsorbUpdate": "pack-fluid-readers",
+            "BionicMassOxygenAbsorbChore+Instance.OnSimConsume": "bionic-overflow",
+        }
+        found = set()
+        for entry in self.inventory["entries"]:
+            self.assertNotIn("playtest_pack", entry)
+            if entry["kind"] != "managed-callsite": continue
+            method = entry["fact"]["method"]
+            key = method if method in expected else method.split("+")[0].split(".")[0]
+            if key in expected:
+                found.add(key)
+                self.assertEqual((entry["playtest"], entry["playtest_system"]), ("in", expected[key]))
+                self.assertIn(expected[key], checklist.PACK_SYSTEMS)
+        self.assertEqual(found, set(expected))
+        self.assertEqual(self.entries["system/bionics"]["playtest_system"], "bionics")
+        self.assertIn("bionic-overflow", self.entries["system/bionics"]["playtest_requires"])
+        self.assertIn("pack-fluid-readers", self.entries["system/aquatic-ecosystems"]["playtest_requires"])
+        self.assertTrue({"frosty-plants", "prehistoric-plants"} <= set(self.entries["system/plants"]["playtest_requires"]))
 
-    def test_refusal_is_covered_by_a_guard_at_every_start_and_load_path(self):
+    def test_pack_plant_and_reader_checks_do_not_certify_unexercised_transactions(self):
+        passed = {"dlc-fluid-readers", "frosty-alveo-vera", "prehistoric-megafrond"}
+        verified = checklist.scenario_systems(passed)
+        self.assertEqual(set(verified) & checklist.PACK_SYSTEMS.keys(),
+                         {"pack-fluid-readers", "frosty-plants", "prehistoric-plants"})
+        actual = checklist.scenario_requirements()
+        missing = checklist.status(self.inventory)["open_systems"]
+        for system in checklist.PACK_SYSTEMS:
+            if actual[system]["missing"]:
+                self.assertIn(system, missing)
+
+    def test_complete_scenario_evidence_still_excludes_only_light_and_disabled_materials(self):
+        everything = {name for _, names in checklist.SCENARIO_SYSTEMS.values() for name in names}
+        with patch.dict(checklist.SYSTEMS, checklist.scenario_systems(everything)):
+            candidate = self.apply()
+        for entry in candidate["entries"]:
+            self.assertEqual(entry["status"] == "implemented", entry["playtest"] == "in", entry["id"])
+
+    def test_every_gameplay_mask_is_known_and_future_packs_are_still_guarded(self):
         for name in ("ColonyOwner.cs", "ColonyOwnerPersistence.cs"):
             self.assertIn("GameplayPacks.ActiveUnsupported()", (ROOT / "managed/MixedAtmospheres.Oni" / name).read_text(), name)
         controls = (ROOT / "tools/DistributionTests/Program.cs").read_text()
-        for needle in ('"DLC2_ID", "DLC3_ID", "DLC4_ID", "DLC5_ID"', "PacksColonyNotice", "PacksLoadRefusal", "refused with Spaced Out!"):
+        for needle in ('"DLC2_ID", "DLC3_ID", "DLC4_ID", "DLC5_ID"', "PacksColonyNotice", "PacksLoadRefusal",
+                       "mask < 32", '"DLC6_ID"'):
             self.assertIn(needle, controls)
 
     def test_light_is_kept_vanilla_by_decision_and_disabled_elements_never_exist(self):

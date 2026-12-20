@@ -77,4 +77,4 @@ try {
 Write-Host "Installed Mixed Atmospheres in $target"
 if ($moved.Count) { Write-Host "Previous copies kept in $backup" }
 Write-Host 'Start ONI, enable Mixed Atmospheres in Mods, and restart when asked.'
-Write-Host 'Spaced Out! can stay enabled; keep the other gameplay packs disabled. Start a NEW base-game or Spaced Out! colony.'
+Write-Host 'Start a NEW colony. Spaced Out!, Frosty, Bionic, Prehistoric and Aquatic are optional.'

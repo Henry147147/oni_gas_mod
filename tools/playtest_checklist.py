@@ -3,12 +3,12 @@
 
 `apply` marks every inventory entry in or out of the playtest, assigns each
 in-scope entry to a gameplay system, and copies that system's status from
-SYSTEMS below. The default `release` scope is the base game (the Linux registry
-docs/runtime-identities-linux-base.json) plus Spaced Out! (the Windows registry
-docs/runtime-identities.json, captured with EXPANSION1_ID loaded); `--scope
-base` reproduces the earlier base-game-only checklist. Entries stay out only by
-a recorded disposition (refused pack, ONI's light model kept, disabled element;
-see OUT_DISPOSITIONS). `status` prints the checklist and `scenarios` the
+SYSTEMS below. The default `release` scope covers the base game, Spaced Out!
+and all four gameplay packs. The historical runtime registries cover only
+the base game and Spaced Out! Pack call sites come from the interface audit.
+`--scope base` reproduces the earlier base-game-only checklist. Entries stay
+out only by a recorded disposition (ONI's light model kept, disabled element).
+`status` prints the checklist and `scenarios` the
 in-game scenarios each system still needs. Identities only; no game data.
 """
 from __future__ import annotations
@@ -36,20 +36,13 @@ PRIVATE_REQUIREMENTS = frozenset((
 # classes below).
 BASE_OUT_SYSTEMS = {
     "dlc-only": "only DLC content reaches this call site",
-    "bionics": "Bionic Booster Pack content; packs follow the playtest",
+    "bionics": "Bionic Booster Pack content outside the base game",
     "radiation": "Spaced Out! radiation; not in the base game",
     "light": "the playtest keeps ONI's light model; fluid light absorption is a later physics item",
 }
 # Why an entry stays out of the release scope. Every out entry names exactly
-# one of these (`playtest_disposition`) next to its reason. None of them is a
-# claim of implementation: a refused pack leaves its colonies on ONI's own
-# simulation (docs/dlc-compatibility.md), ONI's light model is kept by
-# decision, and a disabled element never exists in a loaded game.
-OUT_DISPOSITIONS = ("refused-pack", "kept-vanilla", "disabled-element")
-REFUSED_PACKS = {
-    "Frosty": "The Frosty Planet Pack (DLC2_ID)", "Bionic": "The Bionic Booster Pack (DLC3_ID)",
-    "Prehistoric": "The Prehistoric Planet Pack (DLC4_ID)", "Aquatic": "The Aquatic Planet Pack (DLC5_ID)"}
-REFUSAL = "refused pack: a colony with it active stays on ONI's own simulation and shows a notice"
+# one of these (`playtest_disposition`) next to its reason.
+OUT_DISPOSITIONS = ("kept-vanilla", "disabled-element")
 LIGHT_REASON = ("kept vanilla by decision (2026-11-02): the release keeps ONI's own light model; ONI gases and liquids never "
                 "absorb light, so vanilla behaviour is unchanged and there is no physics to implement")
 DISABLED_REASON = ("disabled element (isDisabled in the game's element data): it cannot spawn in any loaded world, and the owner's "
@@ -155,6 +148,24 @@ SPACED_OUT_SYSTEMS: dict[str, tuple[list[str], tuple[str, ...]]] = {
     "spaced-out-critters": (ACTORS, ("spaced-out-critters",)),
     "spaced-out-plants": (ACTORS, ("spaced-out-plants",)),
 }
+# Pack interactions from the interface audit and the new gameplay checks.
+# As for Spaced Out!, a scenario without a managed case is still to write.
+# Credit dlc-fluid-readers here only with Bionic and Aquatic active, including
+# the actual refill and the puffer fish. A tank overflow needs a separate run.
+PACK_SYSTEMS: dict[str, tuple[list[str], tuple[str, ...]]] = {
+    "pack-fluid-readers": ([MANAGED + "ColonyDlcFluidReaders.cs", *OWNER, *BOUNDARY], ("dlc-fluid-readers",)),
+    "bionics": ([*ACTORS, *BOUNDARY], ("bionic-oxygen-packs",)),
+    "bionic-overflow": (BOUNDARY, ("bionic-overflow",)),
+    "bionic-gunk": (BOUNDARY, ("bionic-gunk",)),
+    "bionic-electrobanks": (BOUNDARY, ("bionic-electrobanks",)),
+    "frosty-geothermal": ([MANAGED + "ColonyConduits.cs", *ACTORS], ("frosty-geothermal",)),
+    "frosty-ice-kettle": (BOUNDARY, ("frosty-ice-kettle",)),
+    "frosty-comets": (BOUNDARY, ("frosty-seeded-comet",)),
+    "frosty-plants": (ACTORS, ("frosty-alveo-vera",)),
+    "prehistoric-plants": (ACTORS, ("prehistoric-megafrond",)),
+    "aquatic-squid": (BOUNDARY, ("aquatic-squid-ink",)),
+    "aquatic-geysers": (BOUNDARY, ("aquatic-breathing-geyser",)),
+}
 # Passing in the Linux harness (Terra, seed 147147) on the current owner; all 65 base
 # scenarios pass on the profile-11 default (c7cf809, 2026-11-03).
 PASSED_SCENARIOS: set[str] = {
@@ -207,6 +218,7 @@ PASSED_RUNS: set[str] = {"colony-save", "backwalls"}
 SYSTEMS.update(RUN_SYSTEMS)
 SYSTEMS.update({name: entry for name, entry in RUN_EVIDENCE.items() if name in PASSED_RUNS})
 SCENARIO_SYSTEMS.update(SPACED_OUT_SYSTEMS)
+SCENARIO_SYSTEMS.update(PACK_SYSTEMS)
 
 
 SYSTEM_NOTES = {
@@ -221,6 +233,7 @@ def scenario_systems(passed: set[str]) -> dict[str, dict]:
     for system, (files, scenarios) in SCENARIO_SYSTEMS.items():
         if set(scenarios) <= passed:
             record = "docs/dlc-compatibility.md" if system in SPACED_OUT_SYSTEMS else "docs/colony-owner.md#scenarios"
+            if system in PACK_SYSTEMS: record = "docs/ownership-coverage.md#gameplay-packs"
             done[system] = {"implementation": files, "check": "in-game scenarios " + ", ".join(f"`{name}`" for name in scenarios) +
                             f" ({record}) pass with the owner's ledgers closed" + SYSTEM_NOTES.get(system, "")}
     return done
@@ -310,8 +323,7 @@ DLC_CLASSES = {"BionicMassOxygenAbsorbChore", "ClustercraftInteriorDoorConfig", 
                "Reactor", "RocketEngineCluster", "SelfChargingElectrobank", "Electrobank", "CargoLander", "IceKettle",
                "BeeForageStates", "SpaceTreeSeededComet"}
 # Release scope: the Spaced Out! classes (EXPANSION1_ID in the prefab configs; the same SimMessages wrappers the owner already
-# takes for every caller, each needing its own in-game evidence) and the classes that only a refused pack reaches (the
-# prefab configs require DLC2_ID, DLC3_ID or DLC5_ID, and none is in either runtime registry).
+# takes for every caller, each needing its own in-game evidence) and the classes reached by the other packs.
 SPACED_OUT_CLASSES = {
     "reactor": {"Reactor"},
     "rocket-modules": {"ClustercraftInteriorDoorConfig"},
@@ -321,10 +333,20 @@ SPACED_OUT_CLASSES = {
     "spaced-out-critters": {"BeeForageStates"},
     "spaced-out-plants": {"CritterTrapPlant"},
 }
-REFUSED_CLASSES = {
-    "Bionic": {"BionicMassOxygenAbsorbChore", "GunkMonitor", "Electrobank", "SelfChargingElectrobank"},
-    "Frosty": {"IceKettle", "SpaceTreeSeededComet", "GeothermalVent"},
-    "Aquatic": {"BaseSquidConfig", "BreathingGeyser"},
+PACK_CLASSES = {
+    "bionic-gunk": {"GunkMonitor"},
+    "bionic-electrobanks": {"Electrobank", "SelfChargingElectrobank"},
+    "frosty-geothermal": {"GeothermalVent", "EntityConduitConsumer"},
+    "frosty-ice-kettle": {"IceKettle"},
+    "frosty-comets": {"SpaceTreeSeededComet"},
+    "aquatic-squid": {"BaseSquidConfig"},
+    "aquatic-geysers": {"BreathingGeyser"},
+}
+# The ordinary refill check exercises the withdrawal and tank credit. ONI
+# only sends EmitMass when the tank could not take all the incoming oxygen.
+PACK_METHODS = {
+    "BionicMassOxygenAbsorbChore.AbsorbUpdate": "pack-fluid-readers",
+    "BionicMassOxygenAbsorbChore+Instance.OnSimConsume": "bionic-overflow",
 }
 CLASS_SYSTEMS = {
     "duplicants": {"CO2Manager", "GasBreatherFromWorldProvider", "VomitChore", "FartChore", "Flatulence", "PeeChore", "UglyCryChore", "Stinky"},
@@ -354,12 +376,18 @@ CLASS_SYSTEMS = {
 }
 
 
-# Release scope: umbrella gameplay systems whose description reaches Spaced Out! parts also wait for those systems.
+# Umbrella gameplay systems also wait for their pack-specific interactions.
 UMBRELLA_REQUIRES = {
     "rockets": ("rocket-modules", "rocket-ports", "rocket-cargo", "warp-ports", "rocket-engines", "rocket-landers", "poi-harvest", "rail-gun"),
     "generators": ("reactor",),
-    "plants": ("spaced-out-plants",),
-    "critters": ("spaced-out-critters",),
+    "plants": ("spaced-out-plants", "frosty-plants", "prehistoric-plants"),
+    "critters": ("spaced-out-critters", "aquatic-squid"),
+    "aquatic-ecosystems": ("pack-fluid-readers", "aquatic-squid"),
+    "bionics": ("pack-fluid-readers", "bionic-overflow", "bionic-gunk", "bionic-electrobanks"),
+    "conduits": ("frosty-geothermal",),
+    "geysers": ("frosty-geothermal", "aquatic-geysers"),
+    "heating-cooling": ("frosty-ice-kettle",),
+    "meteors": ("frosty-comets",),
     "refineries": ("sludge-press", "uranium-centrifuge", "sublimation-station"),
     "cluster-import": ("spaced-out-native", "spaced-out-materials"),
 }
@@ -413,10 +441,6 @@ def prefab_system(name: str, components: set[str], from_base: bool, release: boo
     return "spaced-out-native" if release and not from_base else "native"
 
 
-def refused(pack: str) -> str:
-    return f"out:refused-pack:{pack}"
-
-
 def system_of(entry: dict, base: dict, materials: dict, release: dict | None = None) -> str:
     """The playtest system of an entry. `release` (id -> Spaced Out! registry entry) selects the release scope;
     a result starting `out:` is a disposition, not a system."""
@@ -425,7 +449,7 @@ def system_of(entry: dict, base: dict, materials: dict, release: dict | None = N
     if kind == "gameplay-system":
         name = entry["id"].split("/", 1)[1]
         if release is None: return name
-        return {"bionics": refused("Bionic"), "light": "out:kept-vanilla"}.get(name, name)
+        return "out:kept-vanilla" if name == "light" else name
     if kind == "material":
         name = fact["name"]
         if release is not None:
@@ -456,8 +480,9 @@ def system_of(entry: dict, base: dict, materials: dict, release: dict | None = N
     if kind == "managed-callsite":
         owner = fact["method"].split("+", 1)[0].split(".", 1)[0]
         if release is not None:
-            for pack, classes in REFUSED_CLASSES.items():
-                if owner in classes: return refused(pack)
+            if fact["method"] in PACK_METHODS: return PACK_METHODS[fact["method"]]
+            for system, classes in PACK_CLASSES.items():
+                if owner in classes: return system
             for system, classes in SPACED_OUT_CLASSES.items():
                 if owner in classes: return system
         elif owner in DLC_CLASSES: return "dlc-only"
@@ -474,7 +499,7 @@ def system_of(entry: dict, base: dict, materials: dict, release: dict | None = N
 
 
 def requirements(entry: dict, system: str, base: dict, release: dict | None) -> list[str]:
-    """Further systems the entry also needs, in release scope: the Spaced Out! parts of an umbrella system, and radiation for a
+    """Further systems the entry also needs, in release scope: the DLC parts of an umbrella system, and radiation for a
     prefab that Spaced Out! gives a radiation emitter (the base registry's copy has none)."""
     if release is None: return []
     extra = list(UMBRELLA_REQUIRES.get(system, ())) if entry["kind"] == "gameplay-system" else []
@@ -486,7 +511,7 @@ def requirements(entry: dict, system: str, base: dict, release: dict | None) -> 
 
 
 def apply(inventory: dict, base_identities: dict, spaced_out_identities: dict | None = None) -> None:
-    """Mark every entry. With `spaced_out_identities` this is the release scope (base game plus Spaced Out!)."""
+    """Mark every entry. With `spaced_out_identities` this includes all gameplay packs."""
     release = None if spaced_out_identities is None else {item["id"]: item for item in spaced_out_identities["entries"]}
     base = {item["id"]: item for item in base_identities["entries"]}
     materials = {item["name"]: item["phase"] for item in base_identities.get("materials", [])}
@@ -517,13 +542,9 @@ def apply(inventory: dict, base_identities: dict, spaced_out_identities: dict | 
             raise ValueError(f"{entry['id']} is in neither runtime registry")
         system = "" if reason else system_of(entry, base, materials, release)
         if system.startswith("out:"):
-            _, disposition, *pack = system.split(":")
+            _, disposition = system.split(":")
             entry["playtest"] = "out"; entry["playtest_disposition"] = disposition; entry["status"] = "unimplemented"
-            if disposition == "refused-pack":
-                entry["playtest_pack"] = pack[0]
-                entry["playtest_reason"] = f"{REFUSAL} ({REFUSED_PACKS[pack[0]]}; not installed here)"
-            else:
-                entry["playtest_reason"] = LIGHT_REASON if disposition == "kept-vanilla" else DISABLED_REASON
+            entry["playtest_reason"] = LIGHT_REASON if disposition == "kept-vanilla" else DISABLED_REASON
             continue
         if release is None and system in BASE_OUT_SYSTEMS: reason = BASE_OUT_SYSTEMS[system]
         if reason:
@@ -599,7 +620,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("apply", "status", "gate", "scenarios"))
     parser.add_argument("--scope", choices=("release", "base"), default="release",
-                        help="apply: release is the base game plus Spaced Out! (default); base is the base game alone")
+                        help="apply: release includes all gameplay packs (default), base covers the base game alone")
     args = parser.parse_args()
     inventory = json.loads(INVENTORY.read_text(encoding="utf-8"))
     if args.action == "scenarios":

@@ -190,17 +190,13 @@ Each refusal is shown in the game in plain words, and is also logged:
   process; any other copy installs nothing. The dialog names both folders and
   which one to delete: it keeps a Workshop copy over a Dev or Local one,
   otherwise the copy that loaded first.
-- **Gameplay packs.** The release supports the base game and Spaced Out! only
-  (user decision 2026-10-27). With the Frosty, Bionic, Prehistoric or Aquatic
-  pack, or any unknown non-cosmetic pack, active:
-  - the main menu explains this;
-  - a new colony keeps ONI's own gases and liquids and shows a notice;
-  - a Mixed Atmospheres save is refused before ONI leaves the menu, whether it
-    is loaded from the load screen or with the Resume button. A dialog tells
-    the player to turn the pack off; the save is not changed.
+- **Gameplay packs.** The 1.15.4 Workshop package supports the base game
+  and Spaced Out!. The private 1.16.0 build also admits Frosty, Bionic,
+  Prehistoric and Aquatic, individually and together. Cosmetics are allowed.
+  When a future gameplay pack is active, the menu names the unknown content.
+  A new colony keeps ONI's simulation. Attempts to load a Mixed Atmospheres
+  save through Load or Resume stop at the menu and leave the save unchanged.
 
-  Cosmetic packs are allowed.
-
-The decisions are pure functions in `ModAdmission.cs` with unit controls in
-`tools/DistributionTests`, because macOS and the other packs are not installed
-here.
+`ModAdmission.cs` and `ColonyDlcSelection.cs` share the list of known packs.
+`tools/DistributionTests` checks all 32 selections with and without cosmetics
+and checks how the mod handles unknown gameplay content.

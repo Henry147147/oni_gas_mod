@@ -2,10 +2,8 @@ using System.Linq;
 
 namespace MixedAtmospheres.Oni
 {
-    // The release supports the base game and Spaced Out! only (user decision
-    // 2026-10-27). With any other gameplay pack active the colony owner never
-    // takes a colony over and Mixed Atmospheres saves are not loaded; the
-    // decisions themselves are ModAdmission's pure functions.
+    // ONI identifies cosmetic content. ModAdmission checks the remaining
+    // active IDs before the owner can start or restore a colony.
     internal static class GameplayPacks
     {
         internal static bool IsCosmetic(string id) =>

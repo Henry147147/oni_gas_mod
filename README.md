@@ -24,7 +24,7 @@ Settings open from the Mods row or the status panel. **Gameplay** contains the C
 
 Watch [a colony in motion](docs/images/mixed-atmospheres-gameplay.mp4) and [its mixture overlay](docs/images/mixed-atmospheres-composition.mp4).
 
-To install on Windows, extract the private ZIP, close ONI, and run `powershell -NoProfile -ExecutionPolicy Bypass -File .\install_windows.ps1`. Launch ONI through Steam with Spaced Out! enabled. In Mods, enable Mixed Atmospheres and restart. Optionally open Settings, then start a NEW base-game or Spaced Out! colony. The current Spaced Out! build and installation guide are in [docs/spaced-out-private-playtest.md](docs/spaced-out-private-playtest.md).
+The [private 1.16.0 playtest](docs/dlc-compatibility.md) adds Frosty, Bionic, Prehistoric and Aquatic with or without Spaced Out!. Start a new colony and keep your gameplay packs enabled for reloads. The [earlier Windows guide](docs/spaced-out-private-playtest.md) covers Spaced Out! alone.
 
 After playing, please send your Player.log from `%USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\Player.log`.
 

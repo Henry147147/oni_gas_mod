@@ -761,7 +761,7 @@ report it.
 | The check itself failed | The same; notice gives the error and where to report it |
 | Second copy of the mod enabled | Second copy patches nothing; notice asks the player to keep one |
 | A colony's gases and liquids differ from the game's (a mod that adds or changes elements turned on or off since the save) | The colony is not loaded and the save is unchanged; the text names the new, missing and changed elements and says to load it with the mods it was saved with or start a new colony ([details](#saves-across-builds)) |
-| Frosty, Bionic, Prehistoric or Aquatic content active | The mod loads, but the colony owner never takes a colony over; notice; the colony keeps ONI's simulation. A mixture save is not loaded while such a pack is active. This is the release behaviour (user decision 2026-10-27: the first release supports the base game and Spaced Out! only). |
+| Unknown gameplay pack active | The main menu identifies the pack. New colonies keep ONI's simulation. A mixture save stays unopened. See [pack support by version](distribution.md#refusals). |
 
 ## Commands
 
