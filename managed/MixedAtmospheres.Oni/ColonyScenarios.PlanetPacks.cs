@@ -7,6 +7,26 @@ namespace MixedAtmospheres.Oni
     {
         private static ElementConsumer? planetPackConsumer;
 
+        // Clearing the old occupants can reopen a boundary cell after the
+        // arena's first wall placement. Reapply the same wall before mixing.
+        private static int OpenPlantWalls(bool repair)
+        {
+            var open = 0;
+            for (var y = 0; y <= Height; ++y)
+                for (var x = -1; x <= Width; ++x)
+                {
+                    if (x >= 0 && x < Width && y > 0 && y < Height) continue;
+                    var cell = Cell(x, y);
+                    if (Grid.Solid[cell] && !ColonyOwner.OwnsFluidCell(cell)) continue;
+                    ++open;
+                    if (!repair) continue;
+                    var floor = y == 0 && x >= 0 && x < Width;
+                    SimMessages.ReplaceElement(cell, floor ? SimHashes.Granite : SimHashes.Unobtanium,
+                        CellEventLogger.Instance.SandBoxTool, floor ? 1000f : 20000f, floor ? 255f : 300f);
+                }
+            return open;
+        }
+
         // These wild plants enable their own gas intake while growing. Their
         // ElementConsumer credits consumedMass directly, without a storage.
         private static void PlanetPackPlant(int frame, bool frosty)
@@ -23,6 +43,8 @@ namespace MixedAtmospheres.Oni
                 planetPackConsumer = null;
                 Arena((x, y) => y == 0 ? (SimHashes.Granite, 1000f, temperature) : (feed, 1.5f, temperature));
             }
+            if (Once(3, "seal plant room after clearing the old occupants"))
+                recorded["reopened"] = OpenPlantWalls(true);
             if (Once(4, "mix"))
                 for (var y = 1; y < Height; ++y)
                     for (var x = 0; x < Width; ++x)
@@ -31,6 +53,9 @@ namespace MixedAtmospheres.Oni
             if (Once(8, "plant"))
             {
                 var cell = Cell(3, 1);
+                var open = OpenPlantWalls(false);
+                Record($"{plant} starts in a sealed room", open == 0,
+                    $"repaired {recorded["reopened"]} boundary cells, {open} still open");
                 recorded["feed"] = ArenaSpecies(feed);
                 recorded["oxygen"] = ArenaSpecies(SimHashes.Oxygen);
                 Record($"{plant} starts in mixed gas", SpeciesMass(cell, feed) > 0 && SpeciesMass(cell, SimHashes.Oxygen) > 0,
