@@ -123,6 +123,14 @@ reports record active DLC IDs; test base, Spaced Out! and pack configurations
 separately. Their gameplay and performance gates are not completed by these
 fixture modes.
 
+For new colonies, the Linux and Proton runners accept `--cluster Ceres`,
+`--cluster Prehistoric` and `--cluster Aquatic`. Set `--dlc-mask` explicitly.
+The individual packs use 2, 8 and 16 respectively. Add 1 for Spaced Out!,
+or use 30 and 31 for all four packs without and with Spaced Out!. The
+runner selects the corresponding standard layout and checks the generated
+starting asteroid in Player.log. For instance, `--cluster Aquatic --dlc-mask 31`
+requires the Aquatic Spaced Out! cluster and its starting asteroid.
+
 Every mode fails (`failed-mod-log-errors`) if `Player.log` has a line that
 names the mod (`Mixed Atmospheres`, `MixedAtmospheres` or the run's mod folder)
 together with fail/error/exception, a Harmony `Patching exception` /

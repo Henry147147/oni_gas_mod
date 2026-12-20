@@ -1178,7 +1178,8 @@ def colony_configuration(args, name: str, load_fixture: Path | None, inspection_
         **({"VerifySaveIoRecovery": True} if getattr(args, "verify_save_io_recovery", False) else {}),
         **({"ReloadInProcess": True} if getattr(args, "reload_in_process", False) else {}),
         **({"Scenario": args.scenario} if getattr(args, "scenario", None) else {}),
-        **({"Cluster": "clusters/" + args.cluster} if isinstance(getattr(args, "cluster", None), str) else {}),
+        **({"Cluster": oni_dlc.cluster_layout(args.cluster, getattr(args, "dlc_mask", None))}
+           if isinstance(getattr(args, "cluster", None), str) else {}),
         **({"StoryTraits": args.story_traits} if isinstance(getattr(args, "story_traits", None), str) else {}),
         **({"Mixing": args.mixing} if isinstance(getattr(args, "mixing", None), str) else {}),
         **({"OverwriteSave": True} if getattr(args, "overwrite_save", False) is True else {}),
@@ -1606,6 +1607,7 @@ def playtest(args, state: Path, session: dict) -> int:
             if dlc_mask is not None:
                 try:
                     oni_dlc.verify_report(dlc_mask, report, saved=bool(report and report.get("GameStarted")))
+                    oni_dlc.verify_planet(getattr(args, "cluster", None), dlc_mask, log)
                     dlc_verified = True
                 except ValueError:
                     if code == 0:
@@ -1766,8 +1768,8 @@ def main() -> int:
                       help="colony-owner only: pin the story-trait code (4th world-coordinate field, e.g. V9) so timing runs compare one world")
     play.add_argument("--mixing", type=world_code, metavar="CODE",
                       help="colony-owner only: pin the mixing code (5th world-coordinate field, e.g. 0)")
-    play.add_argument("--cluster", choices=BASE_CLUSTERS,
-                      help="colony-owner only: the base-game starting asteroid's cluster layout (default Terra, SandstoneDefault)")
+    play.add_argument("--cluster", choices=(*BASE_CLUSTERS, *oni_dlc.PLANET_PACKS),
+                      help="colony-owner starting asteroid. Ceres, Prehistoric and Aquatic need the matching --dlc-mask")
     play.add_argument("--floor", choices=FLOOR_ARENAS,
                       help="one fixed comparison arena of docs/base-game-floor.md: colony-vanilla (ONI's own simulation) or colony-owner")
     play.add_argument("--speed", type=int, choices=(1, 2, 3),

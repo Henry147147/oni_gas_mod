@@ -10,6 +10,26 @@ import oni_dlc as dlc
 
 
 class DlcSelectionTests(unittest.TestCase):
+    def test_active_pack_cannot_hide_a_fallback_world(self):
+        start = "[INFO] WORLDGEN START seed=AQU-C-147147, cluster=dlc5::clusters/AquaticSpacedOutCluster"
+        home = "[INFO] Generating world: dlc5::worlds/AquaticSpacedOutAsteroid"
+        dlc.verify_planet("Aquatic", 31, start + "\r\n" + home + "\r\n")
+        dlc.verify_planet(None, 31, "")
+        dlc.verify_planet("Oceania", 0, "")
+        for log in (start, home, start + "\n[INFO] Generating world: expansion1::worlds/TerraMoonlet"):
+            with self.assertRaises(ValueError):
+                dlc.verify_planet("Aquatic", 31, log)
+
+    def test_planet_pack_layouts_need_the_matching_pack_and_follow_spaced_out(self):
+        self.assertEqual(dlc.cluster_layout("Oceania", None), "clusters/Oceania")
+        for name, prefix, bit in (("Ceres", "dlc2", 2), ("Prehistoric", "dlc4", 8), ("Aquatic", "dlc5", 16)):
+            for mask in (None, 0, 31 ^ bit):
+                with self.assertRaisesRegex(ValueError, "dlc-mask"):
+                    dlc.cluster_layout(name, mask)
+            for mask in (bit, 30):
+                self.assertEqual(dlc.cluster_layout(name, mask), f"{prefix}::clusters/{name}BaseGameCluster")
+                self.assertEqual(dlc.cluster_layout(name, mask | 1), f"{prefix}::clusters/{name}SpacedOutCluster")
+
     def test_all_32_selections_round_trip_and_explicitly_write_every_toggle(self):
         seen = set()
         for mask in range(32):

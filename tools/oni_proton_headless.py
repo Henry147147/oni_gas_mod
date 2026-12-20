@@ -470,7 +470,7 @@ def playtest(args, state: Path, session: dict) -> int:
                 **({"VerifyTransientParticles": True} if getattr(args,"verify_transient_particles",False) is True else {}),
                 **({"SubnormalCarbonParticle": True} if getattr(args,"subnormal_carbon_particle",False) is True else {}),
                 **({"Scenario": args.scenario} if getattr(args, "scenario", None) else {}),
-                **({"Cluster": "clusters/" + args.cluster} if getattr(args, "cluster", None) else {}),
+                **({"Cluster": common.oni_dlc.cluster_layout(args.cluster, dlc_mask)} if getattr(args, "cluster", None) else {}),
                 **({"Speed": args.speed} if getattr(args, "speed", None) else {})})
             if dlc_mask is not None:
                 configuration=common.read_json(mod / "colony-validation.json")
@@ -580,6 +580,7 @@ def playtest(args, state: Path, session: dict) -> int:
         if dlc_mask is not None:
             try:
                 common.oni_dlc.verify_report(dlc_mask, report, saved=bool(report and report.get("GameStarted")))
+                common.oni_dlc.verify_planet(getattr(args, "cluster", None), dlc_mask, log)
                 result["dlc_selection_verified"] = True
             except ValueError:
                 if code == 0:
@@ -747,7 +748,8 @@ def main() -> int:
         help="Unity graphics API; OpenGL Core avoids the reproduced software Direct3D11 clock/startup failures")
     parser.add_argument("--frames", type=int, choices=range(1, 10001), default=120, metavar="1..10000")
     parser.add_argument("--scenario", type=common.scenario_list, help="colony-owner: comma-separated gameplay scenario batch")
-    parser.add_argument("--cluster", choices=common.BASE_CLUSTERS, help="colony-owner: base-game starting asteroid (default Terra)")
+    parser.add_argument("--cluster", choices=(*common.BASE_CLUSTERS, *common.oni_dlc.PLANET_PACKS),
+                        help="colony-owner starting asteroid. Ceres, Prehistoric and Aquatic need the matching --dlc-mask")
     parser.add_argument("--speed", type=int, choices=(1, 2, 3), help="Normal, fast or ultra game speed")
     parser.add_argument("--timeout", type=int, choices=range(30, 7201), default=1800, metavar="30..7200")
     parser.add_argument("--inspection-seconds", type=int, choices=range(0, 301), default=0, metavar="0..300",

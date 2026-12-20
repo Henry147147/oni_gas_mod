@@ -22,6 +22,35 @@ DLC_IDS = tuple(identity for _, identity in PACKS)
 COSMETIC_IDS = ("COSMETIC1_ID", "COSMETIC2_ID")
 ALL_MASK = (1 << len(PACKS)) - 1
 
+# Standard starting worlds use a different layout when Spaced Out! is active.
+# The game still applies its normal ownership and world generation checks.
+PLANET_PACKS = {"Ceres": "DLC2_ID", "Prehistoric": "DLC4_ID", "Aquatic": "DLC5_ID"}
+
+
+def cluster_layout(name: str, mask: int | None) -> str:
+    pack = PLANET_PACKS.get(name)
+    if pack is None:
+        return "clusters/" + name
+    active = ids_for_mask(mask) if mask is not None else []
+    if pack not in active:
+        raise ValueError(f"--cluster {name} needs an explicit --dlc-mask with {pack} enabled")
+    style = "SpacedOut" if "EXPANSION1_ID" in active else "BaseGame"
+    prefix = pack.removesuffix("_ID").lower()
+    return f"{prefix}::clusters/{name}{style}Cluster"
+
+
+def verify_planet(name: str | None, mask: int, log: str) -> None:
+    """Catch the menu silently falling back to Terra with the DLC still active."""
+    if name not in PLANET_PACKS:
+        return
+    layout = cluster_layout(name, mask)
+    world = layout.replace("::clusters/", "::worlds/").removesuffix("Cluster") + "Asteroid"
+    lines = log.splitlines()
+    if not any("WORLDGEN START " in line and line.endswith("cluster=" + layout) for line in lines):
+        raise ValueError(f"The game did not select {layout}")
+    if not any(line.endswith("Generating world: " + world) for line in lines):
+        raise ValueError(f"The game did not generate {world}")
+
 
 def ids_for_mask(mask: int) -> list[str]:
     if type(mask) is not int or not 0 <= mask <= ALL_MASK:
