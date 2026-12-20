@@ -1,6 +1,6 @@
 # Feature completion work
 
-**[Private 1.16.0 DLC work](dlc-compatibility.md).** Development builds admit Frosty, Bionic, Prehistoric and Aquatic with or without Spaced Out!. The Bionic refill chore can take oxygen from mixed air. [Pack-specific checks](ownership-coverage.md#gameplay-packs) are in progress.
+**[Private 1.16.0 DLC work](dlc-compatibility.md).** Development builds admit Frosty, Bionic, Prehistoric and Aquatic with or without Spaced Out!. The Bionic refill chore can take oxygen from mixed air. Terra and Aquatic passed save and menu reload checks. Ceres and Prehistoric passed new-colony and save checks. The private ZIPs use the 1.15.4 native libraries. [More pack-specific checks](ownership-coverage.md#gameplay-packs) remain open.
 
 **[1.15.4 is live](playtest-1.15.4.md).** The December 20 update fixes a Conduction Panel crash with mixed liquid and stops Wheezeworts duplicating gas when a colony loads during an exhale. It uses the 1.15.2 native libraries. Steam's download matched the release folder file for file.
 

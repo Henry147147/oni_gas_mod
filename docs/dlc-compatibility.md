@@ -27,7 +27,7 @@ that still need tests. The 32 possible gameplay selections have admission
 tests. That does not establish startup, world generation and reload for all
 32 on each operating system.
 
-### Package and first game runs
+### Package and game runs
 
 The private share holds the 1.16.0 Windows installer and manual ZIP in
 `playtest/1.16.0-d664abc`. Use one copy. For Windows follow
@@ -51,12 +51,21 @@ colony's own IDs, with both cosmetic packs installed.
 | Player | Gameplay selection | Result |
 | --- | --- | --- |
 | Windows under Proton | 30, all four packs without Spaced Out! | `proton-packs` generated Terra and saved at frame 189. `proton-load` opened that save in a fresh process, returned to the menu and opened it again. The physical state reencoded exactly. |
-| Linux | 31, all five packs | `aquatic-31` generated the Aquatic starting asteroid in a nine-world cluster and saved at frame 189. |
+| Linux | 31, all five packs | `aquatic-31` generated the Aquatic starting asteroid in a nine-world cluster and saved at frame 189. `aquatic-load` reopened the save twice and reencoded the same physical state. |
+| Linux | 6, Frosty and Bionic | `ceres-6` generated Ceres, passed all nine plant and mixture checks and saved at frame 110. |
+| Linux | 8, Prehistoric only | `prehistoric-8` generated the Prehistoric asteroid, passed four Megafrond checks and saved at frame 83. |
 
-Both starts passed 14 checks across the three scenarios. Each Bionic
+The new-colony runs passed the selection, world count, owner and pipe
+checks in `oni_dlc_matrix.verify_case`. On both reload runs, the save header
+matched the selected gameplay packs. The game returned to the main menu
+between loads, restored the original frame twice and left the source
+file hash unchanged. Ceres and Prehistoric had new-game and save checks
+only. The Windows game ran on Linux under Proton. A native Windows run
+and the full combination matrix remain open.
+
+The first two starts each passed 14 checks across the three scenarios. Each tested Bionic
 refill removed 1.6 kg of oxygen to within 1 mg and credited the tank once
-at its storage precision. The overhead air stayed dry in both fish
-controls. The puffer fish flopped on the dry floor and swam in a cell
+at its storage precision. The puffer fish flopped on the dry floor and swam in a cell
 about 40% full of water. On Aquatic, the wild Alveo Vera took 6.3 g of
 carbon dioxide and the Megafrond took 144 g of chlorine. The plants'
 receipts matched the corresponding room losses and left the oxygen alone.
@@ -66,6 +75,15 @@ two native DLLs matched the private package used on reload.
 The [headless runners](../tools/ONI_HEADLESS.md) accept `--cluster Ceres`,
 `--cluster Prehistoric` and `--cluster Aquatic` with a matching DLC mask.
 They verify both the selected layout and the generated home world.
+
+### Automated checks
+
+The development tree passed 96 Linux native tests and all managed suites,
+including 253 snapshot, persistence and message checks. The Python suite
+ran 650 tests with four Windows-only skips. The Windows build step
+(`patch-dlc-windows` at `94ca135`) passed 97 native tests under Wine.
+Both platforms matched all 3,051 managed dependencies on ONI 766861.
+The full patch and release tiers were not run for this private package.
 
 ## Earlier Spaced Out! tests
 
