@@ -166,8 +166,26 @@ namespace MixedAtmospheres.Oni
         private static System.Action BeginBionicOverflow(GameObject duplicant)
         {
             var tank = duplicant.GetSMI<BionicOxygenTankMonitor.Instance>();
-            var chore = new BionicMassOxygenAbsorbChore(tank.master, false);
             const float request = .5f;
+            // The previous draw can leave the duplicant's six intake cells
+            // below the breathing threshold. Use the chamber's own oxygen.
+            // No oxygen is added to the room between the two withdrawals.
+            var start = Grid.PosToCell(duplicant);
+            var range = BionicMassOxygenAbsorbChore.ABSORB_RANGE;
+            var initial = BionicMassOxygenAbsorbChore.GetNearBreathableElement(start, range, out _);
+            if (initial != SimHashes.Oxygen)
+            {
+                var source = Enumerable.Range(0, Height - 1).SelectMany(y => new[] { Cell(1, y), Cell(2, y) })
+                    .FirstOrDefault(cell => BionicMassOxygenAbsorbChore.GetNearBreathableElement(cell, range, out _) == SimHashes.Oxygen);
+                if (source == 0) throw new InvalidOperationException("No breathable oxygen remains for the overflow request.");
+                Teleport(duplicant.GetComponent<MinionIdentity>(), source);
+            }
+            var intake = Grid.PosToCell(duplicant);
+            var selected = BionicMassOxygenAbsorbChore.GetNearBreathableElement(intake, range, out var target);
+            Record("the overflow draw has a breathable oxygen source",
+                selected == SimHashes.Oxygen && ColonyOwner.TryReadBreathingCell(target, out var available, out _) && available > 0,
+                $"previous intake {start} offered {initial}, new intake {intake} selected {selected} at {target}");
+            var chore = new BionicMassOxygenAbsorbChore(tank.master, false);
             var oxygen = BionicChamber(SimHashes.Oxygen);
             var chlorine = BionicChamber(SimHashes.ChlorineGas);
             if (tank.SpaceAvailableInTank < request)
