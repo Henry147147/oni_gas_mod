@@ -161,7 +161,7 @@ namespace MixedAtmospheres.Oni
             ModSettingsRuntime.LoadRecord(sections.Section(ColonySavePayload.ColonySettings));
             if (sections.Section(ColonySavePayload.CarbonParticles) is byte[] particles) ColonySavedParticles.Load(particles, config);
             if (sections.Section(ColonySavePayload.PipeRuntime) is byte[] pipeImage) ColonyPipeSave.Load(pipeImage);
-            if (sections.Section(ColonySavePayload.CallbackRequests) is byte[] requests) ColonyCallbackRequests.Load(requests);
+            if (sections.Section(ColonySavePayload.CallbackRequests) is byte[] requests) ColonyCallbackRequests.Load(requests, image);
             else ColonyCallbackRequests.Unload();
             if (reader.ReadInt32() != length) throw new InvalidDataException("Colony save section changed while loading.");
             _ = reader.ReadBytes(length);

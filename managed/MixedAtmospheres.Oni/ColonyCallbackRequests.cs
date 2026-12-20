@@ -161,7 +161,7 @@ namespace MixedAtmospheres.Oni
         }
         private static string KindName(byte kind) => kind switch { Consumed => "consumed", Emitted => "emitted", Actor => "actor", _ => "released" };
 
-        internal static void Load(byte[] bytes) { loaded = ColonyCallbackRequestImage.Decode(bytes); RestoredRequests = loaded.Count; }
+        internal static void Load(byte[] bytes, byte[] owner) { loaded = ColonyCallbackRequestImage.DecodeForRestore(bytes, owner); RestoredRequests = loaded.Count; }
         internal static void Unload() { loaded = null; }
 
         // After the owner restore, before positive time. Returns false while
@@ -238,11 +238,26 @@ namespace MixedAtmospheres.Oni
         }
         private static PreparedRebind Prepare(RebindProbe probe)
         {
-            if(probe.Existing is int callback)return new PreparedRebind(callback);
+            if(probe.Existing is int callback)
+            {
+                var undo = probe.Data is ColdBreather plant ? RestoreExhale(plant, probe.Entry.NativeIndex) : null;
+                return new PreparedRebind(callback, undo);
+            }
             var manager=Game.Instance.massConsumedCallbackManager;
             var handle=manager.Add(probe.ConsumedCallback!,probe.Data!,probe.Entry.Debug);
             return new PreparedRebind(handle.index,()=>
             { if(manager.IsVersionValid(handle))manager.Release(handle,"restored callback binding rolled back"); });
+        }
+        // A Wheezewort saves the gas in Storage. Its transient lastEmitTag
+        // both blocks a second exhale and tells the receipt which gas to
+        // debit. Restore it before the first positive step can run the plant.
+        internal static System.Action RestoreExhale(ColdBreather plant, uint nativeIndex)
+        {
+            var field = AccessTools.Field(typeof(ColdBreather), "lastEmitTag");
+            var previous = field.GetValue(plant);
+            var element = ElementLoader.elements[checked((int)nativeIndex)];
+            field.SetValue(plant, element.tag);
+            return () => field.SetValue(plant, previous);
         }
         // Emitted-mass callbacks are persistent registrations made by their
         // component; the restored component already holds its own handle.

@@ -23,8 +23,51 @@ static class ContactWorkTests
         stream.Position=0;using var reader=new BinaryReader(stream);var count=reader.ReadInt32();var exact=BigInteger.Zero;
         for(var i=0;i<count;++i)exact+=DoubleUnits(reader.ReadDouble());return exact;
     }
+    private static void ConductionPanel()
+    {
+        var water = new PipeMaterial(1, 4179, 0);
+        var polluted = new PipeMaterial(2, 4179, 2e6);
+        PipeMaterial Material(int id) => id == 1 ? water : polluted;
+        PipeInventory Liquid(double a, double b) => PipeInventory.Single(water, a, 350)
+            .Joined(PipeInventory.Single(polluted, b, 350, 7, 13));
+
+        var source = Liquid(1.98f, .02f);
+        var target = PipeInventory.Single(water, 8, 300);
+        var legacy = PipeInventory.Transfer(source, target, 2, 10, Material);
+        Check(legacy.Source.Count > 0 && legacy.Source.Mass < 2e-8, "Expected the old panel's mixed residue");
+        var accepted = PipeMoves.Accepted(10, source, target, 10);
+        var move = PipeMoves.Move(source, target, accepted, 10, Material);
+        Check(accepted == 2 && move.Source.Count == 0 && move.Parcel == source && PipeMoves.WithinBound(move.Target, 10),
+            "A panel separated a whole packet or exceeded the liquid capacity bound");
+        var full = Liquid(9.9f, .1f);
+        Check(full.Mass < 10 && PipeMoves.Accepted(10, source, full, 10) == 0,
+            "Panel admitted a rounding-sized packet into a full outlet");
+
+        const float body = 80, bodyCapacity = 7.7f;
+        var step = (MathF.BitIncrement(body) - body) * bodyCapacity;
+        var mass = .625 * step * 1000 / (water.HeatCapacity * (350 - body));
+        var trace = Liquid(mass * .99, mass * .01);
+        var unbounded = trace.WithHeat(PipeContactWork.Kilojoules(step).Negated());
+        try { _ = unbounded.Temperature(Material); throw new Exception("The former panel heat did not overdraw a trace"); }
+        catch (InvalidOperationException) { }
+        foreach (var (temperature, request) in new[] { (body, step), (9000f, -1f) })
+        {
+            var limit = trace.HeatToBody(temperature, Material);
+            var message = PipeContactWork.PanelKilojoules(request, limit);
+            var heat = PipeContactWork.Kilojoules(message);
+            var output = trace.WithHeat(heat.Negated());
+            Check(output.Energy.Plus(heat).Minus(trace.Energy).Sign == 0, "Panel heat is not balanced");
+            var actual = output.Temperature(Material);
+            Check(actual >= Math.Min(350, temperature) && actual <= Math.Max(350, temperature) &&
+                Math.Abs(actual - temperature) < .001, $"Panel let a trace cross the body temperature ({actual:R} K)");
+            Check(PipeContactWork.PanelKilojoules(message * .5f, limit) == message * .5f &&
+                PipeContactWork.PanelKilojoules(-message, limit) == 0, "Panel altered normal work or sent heat the wrong way");
+        }
+        Console.WriteLine("PASS conduction panel, 99/1 water, whole packet, full outlet, bounded heating and cooling of traces with exact heat exchange");
+    }
     internal static void Run()
     {
+        ConductionPanel();
         const float cutoff = 1e-6f;
         var smaller = BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(cutoff)-1);
         var larger = BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(cutoff)+1);

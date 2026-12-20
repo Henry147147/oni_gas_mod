@@ -13,6 +13,7 @@ namespace MixedAtmospheres.Oni
     {
         [ThreadStatic] private static HandleVector<int>.Handle capturing;
         [ThreadStatic] private static bool capture;
+        [ThreadStatic] private static PipeAmount panelLimit;
         [ThreadStatic] private static float capturedKilojoules;
         [ThreadStatic] private static bool captured;
         private static readonly MethodInfo Exchange=AccessTools.Method(typeof(ContactConductivePipeBridge.Instance),"ExchangeStorageTemperatureWithBuilding");
@@ -30,25 +31,24 @@ namespace MixedAtmospheres.Oni
             var flow=Conduit.GetFlowManager(bridge.type);
             if(!ColonyMachinePorts.Enabled||flow==null||!ColonyConduits.Owns(flow,bridge.inputCell)||!ColonyConduits.Owns(flow,bridge.outputCell))return false;
             if(!flow.HasConduit(bridge.inputCell)||!flow.HasConduit(bridge.outputCell))return true;
-            var source=ColonyConduits.ReadSynced(flow,bridge.inputCell);if(!((float)source.Mass>0))return true;
-            var amount=Math.Min((float)source.Mass,bridge.def.pumpKGRate*dt);
-            var accepted=ColonyConduits.Acceptable(flow,bridge.outputCell,amount,ColonyConduits.ElementHash(source.Dominant));
-            if(!(accepted>0))return true;
-            var timer=Timer.GetValue(bridge.sm);AccessTools.Method(timer.GetType(),"Set").Invoke(timer,new object[]{1.5f,bridge,false});
-            var parcel=ColonyConduits.TransferAll(flow,bridge.inputCell,bridge.outputCell,accepted);
+            var parcel=ColonyConduits.TransferPanel(flow,bridge.inputCell,bridge.outputCell,bridge.def.pumpKGRate*dt);
             if(parcel.Count==0)return true;
+            var timer=Timer.GetValue(bridge.sm);AccessTools.Method(timer.GetType(),"Set").Invoke(timer,new object[]{1.5f,bridge,false});
             // The native exchange uses the parcel's projection; the mixture
             // receives exactly the energy the body is given, negated.
+            var contents=ColonyConduits.Compatibility(parcel,flow);
+            panelLimit=parcel.HeatToBody(bridge.building.GetComponent<PrimaryElement>().Temperature,ColonyConduits.Material);
             capturing=bridge.structureHandle;capture=true;captured=false;capturedKilojoules=0;
-            try{Exchange.Invoke(bridge,new object[]{ColonyConduits.Compatibility(parcel),(float)parcel.Mass,dt});}
+            try{Exchange.Invoke(bridge,new object[]{contents,contents.mass,dt});}
             finally{capture=false;}
             if(captured){var joules=PipeContactWork.Kilojoules(capturedKilojoules).Negated();ColonyConduits.AddHeat(flow,bridge.outputCell,joules);PanelHeat=PanelHeat.Plus(joules);}
             ++Panels;return true;
         }
-        internal static void ObserveBodyEnergy(HandleVector<int>.Handle handle,float kilojoules)
+        internal static void LimitBodyEnergy(HandleVector<int>.Handle handle,ref float kilojoules)
         {
             if(!capture||!capturing.Equals(handle))return;
             if(captured)throw new InvalidOperationException("A conduction panel produced body energy twice for one parcel.");
+            kilojoules=PipeContactWork.PanelKilojoules(kilojoules,panelLimit);
             captured=true;capturedKilojoules=kilojoules;
         }
 
@@ -80,5 +80,5 @@ namespace MixedAtmospheres.Oni
     {private static bool Prefix(MorbRoverMaker.Instance __instance,float __0)=>!ColonyPipeSpecialEdges.Morb(__instance,__0);}
     [HarmonyPatch(typeof(StructureTemperatureComponents),nameof(StructureTemperatureComponents.ProduceEnergy))]
     internal static class ColonyMixedPanelEnergyPatch
-    {private static void Prefix(HandleVector<int>.Handle __0,float __1)=>ColonyPipeSpecialEdges.ObserveBodyEnergy(__0,__1);}
+    {private static void Prefix(HandleVector<int>.Handle __0,ref float __1)=>ColonyPipeSpecialEdges.LimitBodyEnergy(__0,ref __1);}
 }

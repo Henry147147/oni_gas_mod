@@ -1609,6 +1609,24 @@ solver worker count for sweeps.
 
 ## Saves
 
+### Wheezewort exhalations
+
+A Wheezewort keeps the gas it exhales in storage until it receives the
+emission callback. The game also keeps a transient element tag that
+blocks another exhale and identifies which gas to remove. The game saves
+the storage but loses that tag. A save between the request and its
+callback could therefore release the same gas again on loading.
+
+From 1.15.4, callback rebinding restores the tag from the element index
+in the queued transfer. The callback ordinal links that transfer to its
+plant even when anonymous transfers precede it. A failed rebind undoes
+the tag change. Existing saves already contain this information. The
+repair prevents further duplication and leaves gas already in the world
+alone. The `wild-wheezewort` scenario checks the room and the plant in
+mixed air and exercises an exhale across the save barrier.
+
+### Native loop record
+
 **Native loop record reserved, 2026-10-27**, immediately after fetching
 `f6ed4fe`: MACOLP03 section5 will hold `MACNRC01` schema1, the native game's
 loop context needed by its retained nonfluid services. Its canonical 40-byte

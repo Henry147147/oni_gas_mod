@@ -166,13 +166,15 @@ LINUX_EXTRA_BATCHES = (
     # Rephysicalized's own oxygen intake, crop and polymerizer intake on the owner's mixtures, with that mod
     # loaded first (docs/colony-owner.md#other-mods-rephysicalized; OTHER_MOD_SCENARIOS).
     ("rephysicalized", 0, (), {}),
+    ("wild-wheezewort", 0, (), {}),
+    ("mixed-conduction-panel", 0, (), {}),
     ("mixed-pipe-disconnected-save", 0, ("--save-colony",), {}),
 )
 # Third-party mods some scenarios load first. They never enter git: they lie in local/other-mods/src,
 # where tools/workshop.py fetch-mod puts a Workshop item.
 OTHER_MODS = SHARED / "local/other-mods/src"
 OTHER_MOD_ITEMS = {"Rephysicalized": 3609531831}
-OTHER_MOD_SCENARIOS = {"rephysicalized": "Rephysicalized"}
+OTHER_MOD_SCENARIOS = {"rephysicalized": "Rephysicalized", "wild-wheezewort": "Rephysicalized"}
 
 
 def other_mod_folder(name: str) -> Path:

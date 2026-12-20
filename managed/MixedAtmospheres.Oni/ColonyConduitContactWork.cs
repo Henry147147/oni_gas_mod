@@ -28,6 +28,20 @@ namespace MixedAtmospheres.Oni
             var value=(double)kilojoules;
             return new PipeAmount(value*1024).Minus(new PipeAmount(value*16)).Minus(new PipeAmount(value*8));
         }
+        // The conduction panel rounds its *body* temperature first. One
+        // temperature step on the metal can cost more than a trace packet's
+        // entire sensible heat. Limit the message itself so both participants
+        // see the same work, rounded toward zero if the bound falls between floats.
+        internal static float PanelKilojoules(float requested, PipeAmount limitJoules)
+        {
+            var sign = limitJoules.Sign;
+            if (requested == 0 || Math.Sign(requested) != sign) return 0;
+            if (Kilojoules(requested).Minus(limitJoules).Sign != sign) return requested;
+            var limited = (float)(limitJoules.Value / 1000);
+            if (Kilojoules(limited).Minus(limitJoules).Sign == sign)
+                limited = BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(limited) - 1);
+            return limited;
+        }
         internal static PipeAmount IntoFluid(float bodyCapacityKilojoules,float bodyBefore,float bodyAfter)
         {
             if(!(bodyCapacityKilojoules>0)||float.IsInfinity(bodyCapacityKilojoules)||

@@ -336,6 +336,50 @@ internal static unsafe class Program
             Refuse(()=>ColonySavePayload.Decode(Mutate(8+4+56,int.MaxValue)));      // owner length
             Refuse(()=>ColonySavePayload.Decode(Mutate(8,55)));                     // config length
         });
+        Test("a saved Wheezewort exhale recovers its gas from the matching queued transfer", () =>
+        {
+            var actors = ColonyCallbackRequestImage.Encode(new[] {
+                new ColonyCallbackEntry { Kind = ColonyCallbackRequestImage.Released },
+                new ColonyCallbackEntry { Kind = ColonyCallbackRequestImage.Emitted,
+                    Target = new ColonyCallbackIdentity { Kind = 1, Prefab = 17, Type = "ColdBreather" },
+                    DeclaringType = "ColdBreather", Method = "OnSimEmittedCallback" }
+            });
+            // Owner prefix through the transfer queue. The plant is callback
+            // 1 but transfer 3. Anonymous transfers must not shift its index.
+            using var stream = new MemoryStream();
+            using var writer = new BinaryWriter(stream);
+            writer.Write(System.Text.Encoding.ASCII.GetBytes("MACOLN01"));
+            writer.Write(13u); writer.Write(14u); writer.Write(2u);
+            writer.Write(new byte[56]); writer.Write(2u); writer.Write(new byte[2 * 168]);
+            writer.Write(0u); writer.Write(0u); writer.Write(0u);
+            writer.Write(new byte[(6 * 2 + 8) * 16 + 16 + 14 * 8]);
+            var transfers = new[] {
+                new OniNativeColony.Transfer { Callback = -1, Kind = OniNativeColony.Inject, NativeIndex = 207 },
+                new OniNativeColony.Transfer { Callback = 0, Kind = OniNativeColony.Extract, NativeIndex = 189 },
+                new OniNativeColony.Transfer { Callback = -1, Kind = OniNativeColony.Inject, NativeIndex = 207 },
+                new OniNativeColony.Transfer { Callback = 1, Kind = OniNativeColony.Inject, NativeIndex = 183 }
+            };
+            writer.Write(transfers.Length);
+            var offset = (int)stream.Position;
+            writer.Write(MemoryMarshal.AsBytes(transfers.AsSpan()));
+            var image = stream.ToArray();
+            var entries = ColonyCallbackRequestImage.DecodeForRestore(actors, image);
+            Check(entries[0].NativeIndex == 189 && entries[1].NativeIndex == 183 &&
+                ColonyCallbackRequestImage.Encode(entries).SequenceEqual(actors));
+            void Refuse(byte[] bytes)
+            {
+                try { ColonyCallbackRequestImage.DecodeForRestore(actors, bytes); }
+                catch (InvalidDataException) { return; }
+                throw new InvalidOperationException("Invalid callback queue accepted.");
+            }
+            Refuse(image[..^1]);
+            foreach (var wrong in new[] { -1, 0, 2 })
+            {
+                transfers[3].Callback = wrong;
+                MemoryMarshal.AsBytes(transfers.AsSpan()).CopyTo(image.AsSpan(offset));
+                Refuse(image);
+            }
+        });
         Test("callback-owned request actors round-trip exactly and refuse malformed images", () =>
         {
             var entries=new List<ColonyCallbackEntry>{

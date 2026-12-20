@@ -29,6 +29,7 @@ namespace MixedAtmospheres.Oni
     {
         internal byte Kind; // Released, Consumed, Emitted, Actor
         internal ColonyCallbackIdentity? Target; // callback data (Consumed/Emitted) or the actor component
+        internal uint NativeIndex; // read from the saved owner queue, never encoded in the actor section
         internal byte Delegate; // 0 static method, 1 instance method of the data, 2 compiler closure singleton
         internal string DeclaringType = "", Method = "", Debug = "";
     }
@@ -70,6 +71,15 @@ namespace MixedAtmospheres.Oni
             var bytes = Encoding.UTF8.GetBytes(value);
             if (bytes.Length > MaximumText) throw new InvalidDataException("Callback identity text exceeds its bound.");
             writer.Write(bytes.Length); writer.Write(bytes);
+        }
+        internal static List<ColonyCallbackEntry> DecodeForRestore(byte[] bytes, ReadOnlySpan<byte> owner)
+        {
+            var entries = Decode(bytes);
+            var elements = ColonyCheckpointMetadata.CallbackElements(owner);
+            if (elements.Length != entries.Count)
+                throw new InvalidDataException("The colony's callback-owned requests do not match their saved actors.");
+            for (var k = 0; k < entries.Count; ++k) entries[k].NativeIndex = elements[k];
+            return entries;
         }
         internal static List<ColonyCallbackEntry> Decode(byte[] bytes)
         {

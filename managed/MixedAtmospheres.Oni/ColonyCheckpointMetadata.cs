@@ -86,6 +86,29 @@ namespace MixedAtmospheres.Oni
             return BinaryPrimitives.ReadUInt32LittleEndian(image.Slice(8,4))==13 ?
                 BinaryPrimitives.ReadUInt32LittleEndian(image.Slice(16,4)) : 0;
         }
+        // Wrapper 13 stores the callback ordinal in each answered transfer.
+        // Anonymous transfers can occur anywhere in the same queue.
+        internal static uint[] CallbackElements(ReadOnlySpan<byte> image)
+        {
+            var elements = new uint[CallbackRequestCount(image)];
+            if (elements.Length == 0) return elements;
+            var at = CountersOffset(image, out _);
+            Skip(image, ref at, 7 * 8 + 7 * 8);
+            var count = U32(image, ref at);
+            var next = 0;
+            for (var i = 0U; i < count; ++i)
+            {
+                var start = at;
+                Skip(image, ref at, TransferBytes);
+                var callback = BinaryPrimitives.ReadInt32LittleEndian(image.Slice(start + 16, 4));
+                if (callback == -1) continue;
+                if (callback != next || next >= elements.Length)
+                    throw new InvalidDataException("Invalid colony callback ordinal in the transfer queue.");
+                elements[next++] = BinaryPrimitives.ReadUInt32LittleEndian(image.Slice(start + 4, 4));
+            }
+            if (next != elements.Length) throw new InvalidDataException("Missing colony callback transfer.");
+            return elements;
+        }
         // The embedded MACCLS01 physical image.
         internal static ReadOnlySpan<byte> PhysicalImage(ReadOnlySpan<byte> image) => image.Slice(PhysicalOffset(image,out _,out var length),length);
 

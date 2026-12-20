@@ -435,6 +435,17 @@ namespace MixedAtmospheres.Oni
         {
             if(joules.Sign==0)return;var target=Ensure(flow,cell);target.Inventory=target.Inventory.WithHeat(joules);lock(Accounts)heat=heat.Plus(joules);Publish(flow,cell);
         }
+        // The panel connects two owned cells. Use the same whole-packet
+        // decision as a bridge, including the room the outlet shows ONI.
+        internal static PipeInventory TransferPanel(ConduitFlow flow,int source,int target,float request)
+        {
+            SyncNative(flow,source);
+            var amount=Limit(flow,source,target,request);
+            if(!(amount>0))return PipeInventory.Empty;
+            var parcel=MoveParcel(flow,source,target,amount);
+            if(parcel.Count>0){Publish(flow,source,MassPublication.Removed);Publish(flow,target,MassPublication.Added);}
+            return parcel;
+        }
         internal static PipeInventory TransferAll(ConduitFlow flow,int source,int target,double maximum)
         {
             if(!Owns(flow,source)||!Owns(flow,target)||source==target||!flow.HasConduit(source)||!flow.HasConduit(target))return PipeInventory.Empty;

@@ -262,6 +262,31 @@ runs stopped on fixture setup errors (read a dispenser the conditioner lacks;
 an output route that shared the input pipe made the conditioner recirculate
 until the water froze); the criteria did not change.
 
+### Conduction Panel
+
+The panel can pass 10 kg of liquid per second. The 1 kg threshold in a
+standard liquid pipe governs [phase damage](#phase-change). A mixture of
+1.98 kg water and 0.02 kg polluted water, each measured in the game's
+single precision, weighs about 2.000000019 kg. The old panel moved the
+displayed 2 kg and left the difference at its inlet. It could also send a
+trace into an outlet the game showed as full. The panel now uses the same
+[whole-packet rule](#throughput) as a bridge.
+
+A trace can still arrive from a partial transfer or an existing save.
+ONI rounds the panel's final temperature before computing the energy
+it receives. One step of that temperature can cost more heat than the
+trace holds. The mod now limits the energy sent to the panel to what
+the passing mixture can exchange before reaching the panel's temperature.
+It charges the liquid exactly the opposite amount. The limit accounts for
+each constituent's heat capacity and energy offset, in either direction.
+
+The `mixed-conduction-panel` scenario uses 99% water and 1% polluted water
+with Evaporation below boiling on and Gas source energy set to Real physics.
+It checks the 2 kg packet entering an outlet holding 8 kg, a full outlet
+blocking another packet, and a 350 K trace passing through an 80 K panel.
+On the pre-fix Linux player with Rephysicalized loaded, that last case
+stopped pipe flow at −82 K. The test also checks the pipe accounts.
+
 ### Throughput
 
 ONI moves pipe contents once a second and then runs every machine port.
@@ -355,8 +380,8 @@ keep a remainder for a tick, and ONI then stops that pump for the tick:
   itself moves the packet only in part (as without the mod);
 - when the next cell holds a trace that narrows the room ONI shows by a
   float step. Traces come from consumers that keep the arithmetic of
-  1.10.2. A machine inlet, the conduction panel bridge and the morb rover
-  maker take the float they are asked for, so from a packet whose exact
+  1.10.2. A machine inlet and the morb rover maker take the float they
+  are asked for, so from a packet whose exact
   mass exceeds its shown mass they leave the difference (at most half a
   step for a packet within capacity, which narrows no room; up to the
   bound for one over its capacity, which can). A filter moves its exact

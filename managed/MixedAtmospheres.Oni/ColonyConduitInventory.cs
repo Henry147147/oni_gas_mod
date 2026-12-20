@@ -486,6 +486,14 @@ namespace MixedAtmospheres.Oni
                     $"capacity {capacity.Value:R} J/K, parts [{string.Join(", ", parts.Select(p => $"{p.Id}:{p.Amount.Value:R}"))}].");
             return temperature;
         }
+        // Signed heat the mixture can give a body before reaching its
+        // temperature. Include every constituent and leave its energy offset.
+        internal PipeAmount HeatToBody(float bodyTemperature, Func<int, PipeMaterial> material)
+        {
+            if (!(bodyTemperature > 0) || bodyTemperature > MaximumTemperature) return PipeAmount.Zero;
+            Thermal(material, out var capacity, out var offsets);
+            return Energy.Minus(offsets).Minus(capacity.Times(bodyTemperature));
+        }
         internal PipeInventory WithHeat(double heat)=>WithHeat(new PipeAmount(heat));
         internal PipeInventory WithHeat(PipeAmount heat) => parts.Length == 0 && heat.Sign != 0
             ? throw new InvalidOperationException("Cannot heat an empty pipe.") : new PipeInventory(this, Energy.Plus(heat), germs);
