@@ -13,7 +13,7 @@ See the [solver guide](native/MAC_SOLVER.md), [production kernel](native/MAC_KER
 and [physics gates](native/MAC_GATES.md) for solver work. For gameplay coverage,
 see [implementation status](docs/implementation-status.md).
 
-The 1.15.2 Workshop release supports ONI through build 766861 and Moono v2026.12.10.01. See the
+The [1.15.4 Workshop release](docs/playtest-1.15.4.md) supports ONI through build 766861 and Moono v2026.12.10.01. See the
 [release verification](docs/game-update-resilience.md#1152-release-verification).
 
 ## Project rules
