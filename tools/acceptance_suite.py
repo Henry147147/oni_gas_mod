@@ -186,6 +186,7 @@ def other_mod_folder(name: str) -> Path:
     return folder
 # In-game scenarios that no Linux batch runs, and why.
 UNTIERED_SCENARIOS = {
+    "sandbox-heat-mixture": "isolated sandbox temperature brush check in mixed gases and liquids",
     "wheezewort-removal": "separate removal check while a plant's exhale is in flight",
     "mixed-pipe-trace-contact": "separate cold radiant pipe regression with a small mixed packet",
     "frosty-alveo-vera": "a separate Frosty Planet Pack check with --dlc-mask 2",

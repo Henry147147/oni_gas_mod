@@ -172,6 +172,7 @@ namespace MixedAtmospheres.Oni
                     case "mixed-pipe-pumps": MixedPipePumps(frame); break;
                     case "mixed-pipe-thermal": MixedPipeThermal(frame); break;
                     case "mixed-pipe-cold": MixedPipeCold(frame); break;
+                    case "sandbox-heat-mixture": SandboxHeatMixture(frame); break;
                     case "mixed-pipe-trace-contact": MixedPipeTraceContact(frame); break;
                     case "windows-contact": WindowsContact(frame); break;
                     case "pipe-small-heat-save": PipeSmallHeatSave(frame); break;
