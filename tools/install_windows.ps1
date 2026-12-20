@@ -21,6 +21,10 @@ if (Get-Process -Name OxygenNotIncluded -ErrorAction SilentlyContinue) {
     throw 'Close Oxygen Not Included before installing.'
 }
 $source = (Resolve-Path -LiteralPath $Package).Path
+# The Windows bundle is also checked in an isolated PowerShell staging
+# directory on the Linux build host. Use the host's path rules in both guards.
+$separator = [IO.Path]::DirectorySeparatorChar
+$comparison = if ($separator -eq '\') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
 $manifest = Get-Content -LiteralPath (Join-Path $source 'package-manifest.json') -Raw | ConvertFrom-Json
 if ($manifest.native_observer_enabled -ne $true) { throw 'The Windows package needs its native backend.' }
 foreach ($name in @('MixedAtmospheres.Oni.dll', 'MixedAtmospheres.Core.dll', 'native/win-x64/mixed_atmospheres.dll', 'native/win-x64/mixed_atmospheres_oni.dll')) {
@@ -28,14 +32,14 @@ foreach ($name in @('MixedAtmospheres.Oni.dll', 'MixedAtmospheres.Core.dll', 'na
 }
 foreach ($entry in $manifest.files.PSObject.Properties) {
     $file = [IO.Path]::GetFullPath((Join-Path $source $entry.Name))
-    if (!$file.StartsWith($source.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid package path.' }
+    if (!$file.StartsWith($source.TrimEnd($separator) + $separator, $comparison)) { throw 'Invalid package path.' }
     if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $entry.Value) {
         throw "Package hash mismatch: $($entry.Name)"
     }
 }
 $root = [IO.Path]::GetFullPath($OniUserRoot)
 $mods = Join-Path $root 'mods'
-if ($source.StartsWith($mods.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+if ($source.StartsWith($mods.TrimEnd($separator) + $separator, $comparison)) {
     throw 'Extract the package outside the mods folder before installing.'
 }
 $dev = Join-Path $mods 'Dev'

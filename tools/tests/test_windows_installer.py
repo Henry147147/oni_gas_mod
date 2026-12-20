@@ -1,4 +1,6 @@
 """Exercise installer startup without touching a real ONI installation."""
+import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -13,6 +15,40 @@ POWERSHELL = os.environ.get("POWERSHELL_EXE") or shutil.which("powershell") or s
 
 @unittest.skipUnless(POWERSHELL, "PowerShell is needed for installer startup checks")
 class WindowsInstallerStartupTests(unittest.TestCase):
+    def test_installs_verified_payload_only_inside_a_disposable_profile(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            package = root / "test package"
+            profile = root / "test profile"
+            files = {}
+            for name in ("MixedAtmospheres.Oni.dll", "MixedAtmospheres.Core.dll",
+                         "native/win-x64/mixed_atmospheres.dll", "native/win-x64/mixed_atmospheres_oni.dll"):
+                path = package / name
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_bytes(name.encode())
+                files[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+
+            def run():
+                (package / "package-manifest.json").write_text(json.dumps(
+                    {"native_observer_enabled": True, "files": files}), encoding="utf-8")
+                return subprocess.run(
+                    [POWERSHELL, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
+                     "function Get-Process { param($Name, $ErrorAction) }\n"
+                     "& $env:INSTALLER_TEST_SCRIPT -Package $env:INSTALLER_TEST_PACKAGE -OniUserRoot $env:INSTALLER_TEST_USER_ROOT"],
+                    env=dict(os.environ, INSTALLER_TEST_SCRIPT=str(INSTALLER),
+                             INSTALLER_TEST_PACKAGE=str(package), INSTALLER_TEST_USER_ROOT=str(profile)),
+                    capture_output=True, text=True, timeout=30)
+
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            target = profile / "mods/Dev/MixedAtmospheres.IntegrationProbe"
+            for name in files:
+                self.assertEqual((target / name).read_bytes(), (package / name).read_bytes())
+            files["../outside.dll"] = "0" * 64
+            result = run()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Invalid package path", result.stderr)
+
     def check_package_path(self, delayed_script_root, explicit_package):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
