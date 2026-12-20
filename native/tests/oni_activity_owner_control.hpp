@@ -371,12 +371,34 @@ void activity_owner_control() {
         constexpr std::uint64_t frames=400;
         start(cfg,mats,cells,1);for(std::uint64_t k=0;k<frames;++k)(void)queue_activity(status().session,dt,{},{});
         std::atomic<bool> done{false};
-        // Each frame is handed over as the solver goes idle, when a save's settle returns.
-        std::thread submitter([&]{for(std::uint64_t ticket=1;ticket<=frames;++ticket){advance(ticket,dt,2);while(busy())std::this_thread::yield();}done.store(true);});
+        std::atomic<std::uint64_t> attempts{0};
+        // A fast submitter can win every wakeup and exhaust all 400 frames
+        // before the saver gets enough turns. Let each save start release
+        // up to 20 submissions. Never wait for that save to finish: a frame
+        // must still be able to land between settle and the snapshot locks.
+        std::thread submitter([&]{
+            for(std::uint64_t ticket=1;ticket<=frames;++ticket) {
+                while(attempts.load() <= (ticket-1)/20) {
+                    if(done.load())return;
+                    std::this_thread::yield();
+                }
+                advance(ticket,dt,2);
+                while(busy())std::this_thread::yield();
+            }
+            done.store(true);
+        });
         std::vector<std::vector<std::uint8_t>> images;std::exception_ptr save_error;
-        try{while(!done.load())images.push_back(checkpoint());}catch(...){save_error=std::current_exception();}
+        try {
+            while(!done.load()) {
+                ++attempts;
+                images.push_back(checkpoint());
+            }
+        } catch(...) {save_error=std::current_exception();done.store(true);}
         submitter.join();wait();if(save_error)std::rethrow_exception(save_error);
-        require(images.size()>=16 && status().state==1 && status().completed_frames==frames,"Racing saves disturbed the native frames or never raced");stop();
+        require(images.size()>=16,"Too few saves raced the native frames");
+        require(status().state==1 && status().completed_frames==frames,"Racing saves disturbed the native frames");
+        std::cout<<"Racing saves: "<<images.size()<<" snapshots across "<<frames<<" frames\n";
+        stop();
         for(const auto& image:images){restore(cfg,mats,image,1);stop();}
     }
     // A native worker's adapter fault never throws and is never lost; one
