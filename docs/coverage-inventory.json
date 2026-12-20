@@ -3340,7 +3340,7 @@
       "owner": "custom-fluid",
       "adapter": "GameplayTransactionAdapters",
       "acceptance": "callsite-transaction",
-      "status": "unimplemented",
+      "status": "implemented",
       "fact": {
         "method": "Electrobank.Explode",
         "offset": 143,
@@ -3348,7 +3348,14 @@
         "target": "SimMessages.ReplaceElement"
       },
       "playtest": "in",
-      "playtest_system": "bionic-electrobanks"
+      "playtest_system": "bionic-bank-heat",
+      "implementation": [
+        "managed/MixedAtmospheres.Oni/ColonyElectrobankHeat.cs",
+        "managed/MixedAtmospheres.Oni/NativeMessageBoundary.cs",
+        "native/src/oni_backend.cpp",
+        "native/src/oni_colony.cpp"
+      ],
+      "playtest_check": "in-game scenarios `dlc-fluid-readers` (docs/ownership-coverage.md#gameplay-packs) pass with the owner's ledgers closed"
     },
     {
       "id": "callsite/942aeca168c245119c07",
@@ -4928,7 +4935,7 @@
       "owner": "custom-fluid",
       "adapter": "GameplayTransactionAdapters",
       "acceptance": "callsite-transaction",
-      "status": "unimplemented",
+      "status": "implemented",
       "fact": {
         "method": "BionicMassOxygenAbsorbChore+Instance.OnSimConsume",
         "offset": 344,
@@ -4936,7 +4943,14 @@
         "target": "SimMessages.EmitMass"
       },
       "playtest": "in",
-      "playtest_system": "bionic-overflow"
+      "playtest_system": "bionic-overflow",
+      "implementation": [
+        "managed/MixedAtmospheres.Oni/ColonyDlcFluidReaders.cs",
+        "managed/MixedAtmospheres.Oni/NativeMessageBoundary.cs",
+        "native/src/oni_backend.cpp",
+        "native/src/oni_colony.cpp"
+      ],
+      "playtest_check": "in-game scenarios `dlc-fluid-readers` (docs/ownership-coverage.md#gameplay-packs) pass with the owner's ledgers closed"
     },
     {
       "id": "callsite/e40c4acf5162bb75e808",
@@ -60455,6 +60469,7 @@
       "playtest_requires": [
         "pack-fluid-readers",
         "bionic-overflow",
+        "bionic-bank-heat",
         "bionic-gunk",
         "bionic-electrobanks"
       ]

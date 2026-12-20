@@ -148,7 +148,7 @@ class ReleaseScopeTests(unittest.TestCase):
     def test_pack_callsites_and_bionics_are_in_scope_and_require_their_own_evidence(self):
         expected = {
             "BaseSquidConfig": "aquatic-squid", "BreathingGeyser": "aquatic-geysers",
-            "GunkMonitor": "bionic-gunk", "Electrobank": "bionic-electrobanks",
+            "GunkMonitor": "bionic-gunk", "Electrobank": "bionic-bank-heat",
             "SelfChargingElectrobank": "bionic-electrobanks", "IceKettle": "frosty-ice-kettle",
             "SpaceTreeSeededComet": "frosty-comets", "GeothermalVent": "frosty-geothermal",
             "EntityConduitConsumer": "frosty-geothermal",
@@ -175,7 +175,8 @@ class ReleaseScopeTests(unittest.TestCase):
         passed = {"dlc-fluid-readers", "frosty-alveo-vera", "prehistoric-megafrond"}
         verified = checklist.scenario_systems(passed)
         self.assertEqual(set(verified) & checklist.PACK_SYSTEMS.keys(),
-                         {"pack-fluid-readers", "frosty-plants", "prehistoric-plants"})
+                         {"pack-fluid-readers", "bionic-overflow", "bionic-bank-heat", "frosty-plants", "prehistoric-plants"})
+        self.assertNotIn("bionic-electrobanks", verified)  # The self-charging bank has its own explosion.
         actual = checklist.scenario_requirements()
         missing = checklist.status(self.inventory)["open_systems"]
         for system in checklist.PACK_SYSTEMS:

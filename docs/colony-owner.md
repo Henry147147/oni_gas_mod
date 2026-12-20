@@ -1625,6 +1625,17 @@ repair prevents further duplication and leaves gas already in the world
 alone. The `wild-wheezewort` scenario checks the room and the plant in
 mixed air and exercises an exhale across the save barrier.
 
+The private 1.16.1 build also handles removal during an exhale. Uprooting
+and immediate deletion can both vent the contents of storage before the
+plant learns how much gas the room accepted. A pending exhale now settles
+at the same simulation time before storage vents. The
+`wheezewort-removal` test includes a second portion of oxygen and a
+different gas so that dropping the contents cannot pass the check.
+
+Callback identifiers carry a version in the high byte. A valid identifier
+can be negative after repeated use of the same slot. Rebinding now treats
+only the game's invalid sentinel (`-1`) or a missing registration as absent.
+
 ### Native loop record
 
 **Native loop record reserved, 2026-10-27**, immediately after fetching

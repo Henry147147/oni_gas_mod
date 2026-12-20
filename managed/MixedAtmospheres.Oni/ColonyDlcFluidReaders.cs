@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection.Emit;
 using System.Threading;
 using HarmonyLib;
 
@@ -96,6 +98,48 @@ namespace MixedAtmospheres.Oni
                 __result = 0;
             }
             return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(BionicMassOxygenAbsorbChore.Instance), nameof(BionicMassOxygenAbsorbChore.Instance.OnSimConsume))]
+    internal static class ColonyBionicTankCreditPatch
+    {
+        // The game adds an emergency breathing allowance to the callback
+        // when the tank is empty, even for an unsuccessful draw. The owner
+        // removed only the received mass. Keep the chore's history, recovery
+        // timers, overflow and tank-full signal in their normal order.
+        private static float Credit(BionicOxygenTankMonitor.Instance tank, Sim.MassConsumedCallback adjusted,
+            Sim.MassConsumedCallback receipt)
+        {
+            if (!ColonyOwner.Active) return tank.AddGas(adjusted);
+            return receipt.mass > 0 ? tank.AddGas(receipt) : 0;
+        }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
+        {
+            var add = AccessTools.Method(typeof(BionicOxygenTankMonitor.Instance), nameof(BionicOxygenTankMonitor.Instance.AddGas),
+                new[] { typeof(Sim.MassConsumedCallback) });
+            var credit = AccessTools.Method(typeof(ColonyBionicTankCreditPatch), nameof(Credit));
+            var receipt = generator.DeclareLocal(typeof(Sim.MassConsumedCallback));
+            yield return new CodeInstruction(OpCodes.Ldarg_1);
+            yield return new CodeInstruction(OpCodes.Stloc, receipt);
+            var calls = 0;
+            foreach (var instruction in instructions)
+            {
+                if (!instruction.Calls(add))
+                {
+                    yield return instruction;
+                    continue;
+                }
+                // Leave branch targets on the first instruction of the replacement.
+                instruction.opcode = OpCodes.Ldloc;
+                instruction.operand = receipt;
+                yield return instruction;
+                yield return new CodeInstruction(OpCodes.Call, credit);
+                ++calls;
+            }
+            if (calls != 1)
+                throw new InvalidOperationException($"Expected one bionic oxygen tank credit, found {calls}.");
         }
     }
 }

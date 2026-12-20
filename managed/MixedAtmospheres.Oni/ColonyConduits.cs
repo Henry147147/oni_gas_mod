@@ -313,7 +313,7 @@ namespace MixedAtmospheres.Oni
         internal static PipeMaterial Material(int id) => Materials.TryGetValue(id,out var value)?value:throw new InvalidOperationException("Unknown mixed pipe material: "+id);
         // The catalogue as one delegate: PipeInventory remembers temperatures
         // computed with it until the catalogue changes (Initialize, Reset).
-        private static readonly Func<int,PipeMaterial> MaterialLookup=Material;
+        internal static readonly Func<int,PipeMaterial> MaterialLookup=Material;
         internal static PipeMaterial MaterialOf(SimHashes element)=>Material(NativeIndices[element]);
         // Whether owned pipes hold this element (the catalogue's gases and liquids).
         internal static bool Carries(SimHashes element)=>NativeIndices.ContainsKey(element);
@@ -435,9 +435,9 @@ namespace MixedAtmospheres.Oni
         {
             if(joules.Sign==0)return;var target=Ensure(flow,cell);target.Inventory=target.Inventory.WithHeat(joules);lock(Accounts)heat=heat.Plus(joules);Publish(flow,cell);
         }
-        // The panel connects two owned cells. Use the same whole-packet
-        // decision as a bridge, including the room the outlet shows ONI.
-        internal static PipeInventory TransferPanel(ConduitFlow flow,int source,int target,float request)
+        // The panel and rover maker connect two owned cells. Use the bridge
+        // decision, including the room the outlet shows ONI.
+        internal static PipeInventory TransferBridge(ConduitFlow flow,int source,int target,float request)
         {
             SyncNative(flow,source);
             var amount=Limit(flow,source,target,request);
@@ -939,6 +939,7 @@ namespace MixedAtmospheres.Oni
             if(contact!=null)__state=new Scope{Contact=contact};
             var probe=ColonyPipeThermalProbe.Begin(__0);
             if(probe!=null){__state??=new Scope();__state.Probe=probe;}
+            contact?.PrepareContacts();
             return true;
             }
             finally{ColonyFrameLog.Add(ColonyFrameLog.Part.Pipes,begun);}

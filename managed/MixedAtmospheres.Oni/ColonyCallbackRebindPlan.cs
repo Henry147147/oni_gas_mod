@@ -8,6 +8,11 @@ namespace MixedAtmospheres.Oni
     // unresolved actor cannot leak an earlier consumed callback on each retry.
     internal static class ColonyCallbackRebindPlan
     {
+        // HandleVector stores its version in the high byte. Even a negative
+        // handle must receive its debit or credit. Only -1 means no callback.
+        internal static ColonyCallbackReadiness Registered(int? callback) =>
+            callback is int handle && handle != -1 ? ColonyCallbackReadiness.Ready : ColonyCallbackReadiness.Waiting;
+
         internal static bool TryCommit<T>(ReadOnlySpan<ColonyCallbackReadiness> states, bool final,
             Func<int,T> bind, Action<T[]> commit, Action<T> rollback, out T[] values)
         {

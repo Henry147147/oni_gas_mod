@@ -65,9 +65,35 @@ static class ContactWorkTests
         }
         Console.WriteLine("PASS conduction panel, 99/1 water, whole packet, full outlet, bounded heating and cooling of traces with exact heat exchange");
     }
+    private static void MixedTrace()
+    {
+        var hydrogen = new PipeMaterial(1, 2400, 0);
+        var chlorine = new PipeMaterial(2, 480, 2e6);
+        PipeMaterial Material(int id) => id == 1 ? hydrogen : chlorine;
+        foreach (var (gas, wall) in new[]{(600f, 100f), (100f, 600f)})
+        {
+            var trace = PipeInventory.Single(hydrogen, .00055, gas)
+                .Joined(PipeInventory.Single(chlorine, .00045, gas));
+            var limit = trace.HeatToBody(wall, Material);
+            var dominant = new PipeAmount(.001 * 2400 * (gas-wall));
+            Check(!PipeContactWork.CanTransfer(dominant, limit), "dominant heat crossed the other endpoint");
+            Check(!PipeContactWork.CanTransfer(limit.Negated(), limit), "contact flowed in the wrong direction");
+            Check(PipeContactWork.CanTransfer(limit, limit) && PipeContactWork.CanTransfer(PipeAmount.Zero, limit),
+                "endpoint work was refused");
+            var mass = PipeContactWork.ThermalMass(limit, gas, wall, 2.4f);
+            Check(Math.Abs(mass - .00064) < 1e-10, "trace carrier has the wrong heat capacity");
+            Check(PipeContactWork.ThermalMass(limit.Negated(), gas, wall, 2.4f) == 0 &&
+                PipeContactWork.ThermalMass(limit, wall, wall, 2.4f) == 0, "invalid carrier mass near equilibrium");
+            var step = new PipeAmount(Math.Sign(gas-wall) * 1e-20);
+            Check(!PipeContactWork.CanTransfer(limit.Plus(step), limit) &&
+                PipeContactWork.CanTransfer(limit.Minus(step), limit), "lost the final heat component");
+        }
+        Console.WriteLine("PASS mixed radiant pipe traces, bounded heating and cooling with phase offsets");
+    }
     internal static void Run()
     {
         ConductionPanel();
+        MixedTrace();
         const float cutoff = 1e-6f;
         var smaller = BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(cutoff)-1);
         var larger = BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(cutoff)+1);

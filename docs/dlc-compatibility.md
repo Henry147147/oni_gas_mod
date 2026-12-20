@@ -1,5 +1,9 @@
 # DLC compatibility controls
 
+See the [private 1.16.1 regression checks](playtest-1.16.1.md) for the
+follow-up tests of Bionic tank overflow, emergency refills and ordinary
+Electrobank explosions.
+
 ## Private 1.16.0 playtest
 
 The Workshop version 1.15.4 covers the base game and Spaced Out!. The
@@ -734,8 +738,8 @@ the shown-phase decision of 2026-11-23 that cell, two fifths liquid, is shown
 as its liquid; from 1.13.5 the check asks for the physical liquid fraction
 and the caller's threshold whatever the cell shows.) The
 [1.16.0 playtest](#private-1160-playtest) adds the live fish and the
-Bionic tank receipt. Overflow and additional aquatic conversions remain
-separate checks.
+Bionic tank receipt. The [1.16.1 checks](playtest-1.16.1.md) exercise
+overflow. Additional aquatic conversions remain separate checks.
 
 The same reader implementation also passes the existing Linux pacu and hazard
 controls in `base-liquid-readers-r5`: swimming, scalding, dense-air ear damage

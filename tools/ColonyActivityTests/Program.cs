@@ -104,6 +104,17 @@ static class Program
         Refuse<InvalidOperationException>(()=>ColonyActivityResaveProof.Validate(point,Boundary(),Array.Empty<byte>(),Array.Empty<byte>()));
         var invalid=Boundary();invalid.Session=0;Refuse<InvalidOperationException>(()=>ColonyActivityResaveProof.Validate(invalid,invalid,physical,physical));
         var liveHandles=new HashSet<int>();var allocations=0;var commits=0;var rollbacks=0;
+        // HandleVector packs a slot's version into the high byte. Reusing a
+        // slot 128 times must not leave its saved emitter waiting until timeout.
+        Check(ColonyCallbackRebindPlan.Registered(null)==ColonyCallbackReadiness.Waiting);
+        Check(ColonyCallbackRebindPlan.Registered(-1)==ColonyCallbackReadiness.Waiting);
+        foreach(var handle in new[]{0, int.MaxValue, int.MinValue, unchecked((int)0x80000021), -2})
+        {
+            var state=ColonyCallbackRebindPlan.Registered(handle);
+            Check(ColonyCallbackRebindPlan.TryCommit(new[]{state},false,_=>handle,
+                values=>Check(values.Single()==handle),_=>throw new Exception("Unexpected rollback"),out int[] restored));
+            Check(restored.Single()==handle);
+        }
         int Bind(int index){var handle=++allocations;liveHandles.Add(handle);return handle;}
         void Undo(int handle){Check(liveHandles.Remove(handle));++rollbacks;}
         void Commit(int[] values){++commits;}

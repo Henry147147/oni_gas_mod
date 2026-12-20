@@ -491,12 +491,27 @@ namespace MixedAtmospheres.Oni
         internal PipeAmount HeatToBody(float bodyTemperature, Func<int, PipeMaterial> material)
         {
             if (!(bodyTemperature > 0) || bodyTemperature > MaximumTemperature) return PipeAmount.Zero;
+            if (ReferenceEquals(material, rememberedMaterial) &&
+                System.Threading.Volatile.Read(ref rememberedGeneration) == System.Threading.Volatile.Read(ref thermalGeneration))
+                return Energy.Minus(thermalOffsets).Minus(thermalCapacity.Times(bodyTemperature));
             Thermal(material, out var capacity, out var offsets);
             return Energy.Minus(offsets).Minus(capacity.Times(bodyTemperature));
         }
         internal PipeInventory WithHeat(double heat)=>WithHeat(new PipeAmount(heat));
         internal PipeInventory WithHeat(PipeAmount heat) => parts.Length == 0 && heat.Sign != 0
             ? throw new InvalidOperationException("Cannot heat an empty pipe.") : new PipeInventory(this, Energy.Plus(heat), germs);
+        internal int WholeGerms(int id)
+        {
+            foreach (var germ in germs)
+            {
+                if (germ.Id != id) continue;
+                // The rounded value can reach the next integer after a
+                // split. Check the proposed withdrawal against all atoms.
+                var count = (int)Math.Min(int.MaxValue, Math.Floor(germ.Mass));
+                return count > 0 && germ.Amount.CompareTo(count) < 0 ? count - 1 : count;
+            }
+            return 0;
+        }
         internal PipeInventory WithDiseaseDelta(int id, double delta)=>WithDiseaseDelta(id,new PipeAmount(delta));
         internal PipeInventory WithDiseaseDelta(int id, PipeAmount delta)
         {

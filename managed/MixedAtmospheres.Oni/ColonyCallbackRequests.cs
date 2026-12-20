@@ -217,7 +217,7 @@ namespace MixedAtmospheres.Oni
             if(entry.Kind==Actor)
             {
                 probe.Existing=ColonyActors.HandleOf(entry.Target);
-                if(probe.Existing is int handle&&handle>=0)probe.State=ColonyCallbackReadiness.Ready;
+                probe.State=ColonyCallbackRebindPlan.Registered(probe.Existing);
                 return probe;
             }
             if(entry.Kind!=Consumed&&entry.Kind!=Emitted){probe.State=ColonyCallbackReadiness.Unsupported;return probe;}
@@ -231,8 +231,7 @@ namespace MixedAtmospheres.Oni
             else
             {
                 probe.Existing=FindEmitted(entry,probe.Data,out var ambiguous);
-                probe.State=ambiguous?ColonyCallbackReadiness.Unsupported:
-                    probe.Existing is int handle&&handle>=0?ColonyCallbackReadiness.Ready:ColonyCallbackReadiness.Waiting;
+                probe.State=ambiguous?ColonyCallbackReadiness.Unsupported:ColonyCallbackRebindPlan.Registered(probe.Existing);
             }
             return probe;
         }
@@ -251,13 +250,15 @@ namespace MixedAtmospheres.Oni
         // A Wheezewort saves the gas in Storage. Its transient lastEmitTag
         // both blocks a second exhale and tells the receipt which gas to
         // debit. Restore it before the first positive step can run the plant.
+        private static readonly FieldInfo LastEmitTag = AccessTools.Field(typeof(ColdBreather), "lastEmitTag");
+        internal static bool Exhaling(ColdBreather plant) => ((Tag)LastEmitTag.GetValue(plant)).IsValid;
+
         internal static System.Action RestoreExhale(ColdBreather plant, uint nativeIndex)
         {
-            var field = AccessTools.Field(typeof(ColdBreather), "lastEmitTag");
-            var previous = field.GetValue(plant);
+            var previous = LastEmitTag.GetValue(plant);
             var element = ElementLoader.elements[checked((int)nativeIndex)];
-            field.SetValue(plant, element.tag);
-            return () => field.SetValue(plant, previous);
+            LastEmitTag.SetValue(plant, element.tag);
+            return () => LastEmitTag.SetValue(plant, previous);
         }
         // Emitted-mass callbacks are persistent registrations made by their
         // component; the restored component already holds its own handle.
@@ -281,5 +282,31 @@ namespace MixedAtmospheres.Oni
             return found;
         }
 
+    }
+
+    // A plant can die in the same tick it exhales. Storage vents on the
+    // Dead tag or on direct deletion, before ColdBreather unregisters its
+    // callback. Let the real receipt debit just the accepted gas first.
+    [HarmonyPatch]
+    internal static class ColonyCallbackPlantRemoval
+    {
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(Storage), "OnDeath");
+            yield return AccessTools.Method(typeof(Storage), "OnQueueDestroyObject");
+        }
+
+        private static void Prefix(Storage __instance)
+        {
+            if (!ColonyOwner.Active || !ColonySaveBarrier.CanRunLifecycle || ColonyCallbackRequests.Pending ||
+                ColonyFault.Faulted || ColonyOwner.Status.State != 1) return;
+            try
+            {
+                var plant = __instance.GetComponent<ColdBreather>();
+                if (plant != null && ColonyCallbackRequests.Exhaling(plant))
+                    _ = ColonySaveBarrier.FlushInputs();
+            }
+            catch (Exception error) { ColonyFault.Raise("Wheezewort exhale before removal", error); }
+        }
     }
 }

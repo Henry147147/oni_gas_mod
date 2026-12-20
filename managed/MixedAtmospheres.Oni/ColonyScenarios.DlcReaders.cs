@@ -93,11 +93,144 @@ namespace MixedAtmospheres.Oni
             if (Once(26, "check the bionic refill receipt"))
             {
                 checkBionicRefill!();
+                checkBionicRefill = BeginBionicOverflow(bionicReader!);
+            }
+            if (Once(34, "check overflow and an empty bionic tank"))
+            {
+                checkBionicRefill!();
                 checkBionicRefill = null;
+                CheckElectrobankHeat();
+                CheckEmptyBionicTank(bionicReader!);
                 bionicReader = null;
                 LedgersClosed("bionic oxygen refill");
                 Finish();
             }
+        }
+
+        // Hold fluid time fixed across both explosions. The only expected
+        // change in either cell is the heat from its electrobank.
+        private static void CheckElectrobankHeat()
+        {
+            SpeedControlScreen.Instance.Pause(false);
+            try
+            {
+                var liquid = Cell(6, 0);
+                SimMessages.AddRemoveSubstance(liquid, SimHashes.DirtyWater, CellEventLogger.Instance.OxygenModifierSimUpdate,
+                    4f, 300f, byte.MaxValue, 0);
+                ActivityFlush();
+                Explode(Cell(1, 3), SimHashes.ChlorineGas, SimHashes.Oxygen);
+                Explode(liquid, SimHashes.Water, SimHashes.DirtyWater);
+            }
+            finally { SpeedControlScreen.Instance.Unpause(false); }
+
+            void Explode(int cell, SimHashes shown, SimHashes hidden)
+            {
+                var prefab = Assets.GetPrefab(DisposableElectrobankConfig.ID_METAL_ORE);
+                var item = Util.KInstantiate(prefab, Grid.CellToPosCBC(cell, Grid.SceneLayer.Ore));
+                item.SetActive(true);
+                var bank = item.GetComponent<Electrobank>();
+                var charge = bank.Charge;
+                var before = ReadChamber();
+                var visible = SpeciesMass(cell, shown);
+                var minority = SpeciesMass(cell, hidden);
+                var projection = Grid.Element[cell].id;
+                bank.Explode();
+                ActivityFlush();
+                var after = ReadChamber();
+                Record($"electrobank explosion heats the {shown} mixture without replacing it",
+                    projection == shown && visible > 0 && minority > 0 && before.Frame == after.Frame &&
+                    SpeciesMass(cell, shown) == visible && SpeciesMass(cell, hidden) == minority && after.Mass == before.Mass &&
+                    charge > 0 && Math.Abs(after.U - before.U - charge) < 1e-6,
+                    $"shown {projection}, {shown} {visible:R} to {SpeciesMass(cell, shown):R} kg, " +
+                    $"{hidden} {minority:R} to {SpeciesMass(cell, hidden):R} kg, charge {charge:R} J, heat {after.U - before.U:R} J");
+
+                StoredHeatRegion ReadChamber()
+                {
+                    // The region sampler needs the entire sealed room.
+                    var xs = shown == SimHashes.Water ? Enumerable.Range(5, Width - 5) : Enumerable.Range(0, 4);
+                    var cells = Enumerable.Range(0, Height).SelectMany(y => xs.Select(x => (uint)Cell(x, y))).ToArray();
+                    var status = OniNativeColony.Status.Empty;
+                    OniNativeColony.Check(OniNativeColony.CopyStatus(ref status));
+                    var sample = new StoredHeatRegion { Size = 88, Version = 1 };
+                    OniNativeColony.Check(StoredRegionEnergy(status.Session, status.CompletedFrames, cells, (uint)cells.Length, ref sample));
+                    return sample;
+                }
+            }
+        }
+
+        private static double BionicChamber(SimHashes id) =>
+            Enumerable.Range(0, 4).Sum(x => Enumerable.Range(0, Height).Sum(y => SpeciesMass(Cell(x, y), id)));
+
+        // A second delivery can fill the tank while the request is in flight.
+        // Let the actual refill callback send the excess back to the chamber.
+        private static System.Action BeginBionicOverflow(GameObject duplicant)
+        {
+            var tank = duplicant.GetSMI<BionicOxygenTankMonitor.Instance>();
+            var chore = new BionicMassOxygenAbsorbChore(tank.master, false);
+            const float request = .5f;
+            var oxygen = BionicChamber(SimHashes.Oxygen);
+            var chlorine = BionicChamber(SimHashes.ChlorineGas);
+            if (tank.SpaceAvailableInTank < request)
+                throw new InvalidOperationException("The overflow check needs room before requesting the refill.");
+            BionicMassOxygenAbsorbChore.AbsorbUpdate(chore.smi, request / BionicMassOxygenAbsorbChore.ABSORB_RATE);
+            tank.AddGas(SimHashes.Oxygen, tank.SpaceAvailableInTank - .125f, 300f);
+            var previous = tank.AvailableOxygen;
+            var credited = 0f;
+            void ObserveTank(GameObject item)
+            {
+                var current = tank.AvailableOxygen;
+                if (current > previous) credited += current - previous;
+                previous = current;
+            }
+            tank.storage.OnStorageChange += ObserveTank;
+            return () =>
+            {
+                tank.storage.OnStorageChange -= ObserveTank;
+                chore.Cancel("Bionic overflow check complete");
+                var taken = oxygen - BionicChamber(SimHashes.Oxygen);
+                var other = chlorine - BionicChamber(SimHashes.ChlorineGas);
+                // At a nearly full tank the stored float has a 2^-16 kg spacing.
+                Record("the bionic tank returns excess oxygen to the mixture once",
+                    credited > 0 && credited < request && Math.Abs(taken - credited) <= 1.0 / 65536 && Math.Abs(other) < 1e-6,
+                    $"requested {request:R} kg, tank gained {credited:R} kg, chamber lost {taken:R} kg oxygen and {other:R} kg chlorine");
+            };
+        }
+
+        // A competing draw may take all the requested oxygen. Deliver a zero
+        // receipt and then a real portion of the tank's former contents, with
+        // no breathing or simulation tick between measurements.
+        private static void CheckEmptyBionicTank(GameObject duplicant)
+        {
+            var tank = duplicant.GetSMI<BionicOxygenTankMonitor.Instance>();
+            var chore = new BionicMassOxygenAbsorbChore(tank.master, true);
+            var initial = tank.AvailableOxygen;
+            tank.storage.ConsumeAndGetDisease(GameTags.Breathable, .25f, out var portion, out var germs,
+                out var temperature, out var element);
+            tank.storage.ConsumeAndGetDisease(GameTags.Breathable, tank.AvailableOxygen, out var rest,
+                out var restGerms, out var restTemperature, out var restElement);
+            var breath = Db.Get().Amounts.Breath.Lookup(duplicant);
+            var reserve = breath.value;
+            var empty = tank.AvailableOxygen;
+            var receipt = new Sim.MassConsumedCallback
+            {
+                elemIdx = (ushort)ElementLoader.FindElementByHash(element).idx, diseaseIdx = byte.MaxValue
+            };
+            chore.smi.OnSimConsume(receipt, .2f);
+            Record("an empty bionic tank gains no oxygen from a zero receipt",
+                empty == 0 && tank.AvailableOxygen == 0 && breath.value == reserve,
+                $"tank {empty:R} to {tank.AvailableOxygen:R} kg, breath {reserve:R} to {breath.value:R}");
+            receipt.mass = portion;
+            receipt.temperature = temperature;
+            receipt.diseaseIdx = germs.idx;
+            receipt.diseaseCount = germs.count;
+            chore.smi.OnSimConsume(receipt, .2f);
+            Record("a critical refill restores breathing with only the delivered oxygen",
+                portion > 0 && tank.AvailableOxygen == portion && tank.HasOxygen() && breath.value == reserve,
+                $"receipt {portion:R} kg, tank {tank.AvailableOxygen:R} kg, breath {reserve:R} to {breath.value:R}");
+            tank.AddGas(restElement, rest, restTemperature, restGerms.idx, restGerms.count);
+            Record("the bionic keeps its original supply after the emergency check", tank.AvailableOxygen == initial,
+                $"tank {initial:R} to {tank.AvailableOxygen:R} kg");
+            chore.Cancel("Empty bionic tank check complete");
         }
 
         // Run one update of the game's real refill chore. The bionic keeps
@@ -117,9 +250,8 @@ namespace MixedAtmospheres.Oni
                 element == SimHashes.Oxygen && Grid.Element[cell].id == SimHashes.ChlorineGas,
                 $"cell {cell}, shown {Grid.Element[cell].id}, selected {element}");
 
-            double Chamber(SimHashes id) => Enumerable.Range(0, 4).Sum(x => Enumerable.Range(0, Height).Sum(y => SpeciesMass(Cell(x, y), id)));
-            var oxygen = Chamber(SimHashes.Oxygen);
-            var chlorine = Chamber(SimHashes.ChlorineGas);
+            var oxygen = BionicChamber(SimHashes.Oxygen);
+            var chlorine = BionicChamber(SimHashes.ChlorineGas);
             var chore = new BionicMassOxygenAbsorbChore(tank.master, false);
             var previous = tank.storage.GetMassAvailable(SimHashes.Oxygen);
             float before = 0, after = 0;
@@ -136,8 +268,8 @@ namespace MixedAtmospheres.Oni
             {
                 tank.storage.OnStorageChange -= ObserveTank;
                 chore.Cancel("Bionic refill check complete");
-                var taken = oxygen - Chamber(SimHashes.Oxygen);
-                var other = chlorine - Chamber(SimHashes.ChlorineGas);
+                var taken = oxygen - BionicChamber(SimHashes.Oxygen);
+                var other = chlorine - BionicChamber(SimHashes.ChlorineGas);
                 Record("the bionic tank receives the oxygen removed from the mixture once",
                     Math.Abs(taken - requested) < 1e-6 && Math.Abs(other) < 1e-6 && credits == 1 &&
                     BitConverter.SingleToInt32Bits(after) == BitConverter.SingleToInt32Bits(before + requested),

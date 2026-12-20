@@ -222,8 +222,8 @@ by vanilla's `SimUtil` rule. Outputs keep native item selection; the moved
 germ count is applied to both sides from one value. Conditioners
 (aquatuner/thermo regulator) credit the pipe with exactly what their item
 lost; a duplicant emptying a pipe makes one chunk per species. The
-conduction panel bridge gives the mixture exactly the negated body energy;
-the morb rover maker's absorbed germs are a booked pipe germ exchange.
+conduction panel bridge gives the mixture exactly the negated body energy.
+The Biobot Builder's absorbed germs are a booked pipe germ exchange.
 `ToStorage`/`FromStorage` are exact pipe-side accounts; `StorageBoundary`
 books pipe-side minus observed native storage change per species, joule and
 germ identity (float items, ONI merges, germ competition, conditioner heat).
@@ -286,6 +286,37 @@ It checks the 2 kg packet entering an outlet holding 8 kg, a full outlet
 blocking another packet, and a 350 K trace passing through an 80 K panel.
 On the pre-fix Linux player with Rephysicalized loaded, that last case
 stopped pipe flow at −82 K. The test also checks the pipe accounts.
+
+### Radiant pipe traces
+
+ONI uses the displayed element's specific heat for the whole packet.
+For a gram of hot hydrogen and chlorine in a cold radiant pipe, that
+could remove more energy than the two gases had available. The
+`mixed-pipe-trace-contact` game test reproduced a stop at −181 K.
+
+Before the game updates the pipe, the mod compares the predicted wall
+heat with the energy the mixture can exchange before reaching the wall
+temperature. If that would overshoot, the thermal calculation uses an
+equivalent mass for the displayed element. The mod checks the rounded
+wall step again and reduces that mass if necessary. It restores the
+normal thermal registration after the update. Neither the network's
+mass nor the constituents in the pipe change. The game test checks
+both gases and measures the heat on each side independently.
+
+### Biobot Builder
+
+The Biobot Builder (`MorbRoverMaker`) uses the same
+[whole-packet rule](#throughput) as a bridge. A full outlet blocks the
+transfer. The builder can absorb only whole Zombie Spores in the gas
+that passes through it, subject to its per-packet and remaining limits.
+Fractional spores stay in the gas.
+
+The managed `PipeEdgeTests` reproduce a failure after filtering methane
+out of a 93% oxygen and 7% methane packet carrying 100 spores. The filter
+moves a fraction more than seven spores. The rest rounds to 93, and
+subtracting 93 used to throw `Pipe transfer exceeds its inventory`.
+The builder now takes 92 and leaves the exact remainder in the outlet.
+The tests also cover a blocked outlet and rate-limited flow.
 
 ### Throughput
 
@@ -380,11 +411,11 @@ keep a remainder for a tick, and ONI then stops that pump for the tick:
   itself moves the packet only in part (as without the mod);
 - when the next cell holds a trace that narrows the room ONI shows by a
   float step. Traces come from consumers that keep the arithmetic of
-  1.10.2. A machine inlet and the morb rover maker take the float they
-  are asked for, so from a packet whose exact
-  mass exceeds its shown mass they leave the difference (at most half a
-  step for a packet within capacity, which narrows no room; up to the
-  bound for one over its capacity, which can). A filter moves its exact
+  1.10.2. A machine inlet takes the float it is asked for, so from a
+  packet whose exact mass exceeds its shown mass it leaves the difference.
+  At or below capacity this is at most half a step and narrows no room.
+  Above capacity it can reach the bound and narrow the room.
+  A filter moves its exact
   selection up to the exact capacity of its outlet, so it leaves only the
   excess of a packet over its capacity;
 - when an outlet's packet over its capacity would pass the bound on the

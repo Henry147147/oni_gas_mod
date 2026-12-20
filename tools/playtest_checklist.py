@@ -151,11 +151,12 @@ SPACED_OUT_SYSTEMS: dict[str, tuple[list[str], tuple[str, ...]]] = {
 # Pack interactions from the interface audit and the new gameplay checks.
 # As for Spaced Out!, a scenario without a managed case is still to write.
 # Credit dlc-fluid-readers here only with Bionic and Aquatic active, including
-# the actual refill and the puffer fish. A tank overflow needs a separate run.
+# the actual refill, overflow, two ordinary bank explosions and the puffer fish.
 PACK_SYSTEMS: dict[str, tuple[list[str], tuple[str, ...]]] = {
     "pack-fluid-readers": ([MANAGED + "ColonyDlcFluidReaders.cs", *OWNER, *BOUNDARY], ("dlc-fluid-readers",)),
     "bionics": ([*ACTORS, *BOUNDARY], ("bionic-oxygen-packs",)),
-    "bionic-overflow": (BOUNDARY, ("bionic-overflow",)),
+    "bionic-overflow": ([MANAGED + "ColonyDlcFluidReaders.cs", *BOUNDARY], ("dlc-fluid-readers",)),
+    "bionic-bank-heat": ([MANAGED + "ColonyElectrobankHeat.cs", *BOUNDARY], ("dlc-fluid-readers",)),
     "bionic-gunk": (BOUNDARY, ("bionic-gunk",)),
     "bionic-electrobanks": (BOUNDARY, ("bionic-electrobanks",)),
     "frosty-geothermal": ([MANAGED + "ColonyConduits.cs", *ACTORS], ("frosty-geothermal",)),
@@ -337,7 +338,8 @@ SPACED_OUT_CLASSES = {
 }
 PACK_CLASSES = {
     "bionic-gunk": {"GunkMonitor"},
-    "bionic-electrobanks": {"Electrobank", "SelfChargingElectrobank"},
+    "bionic-bank-heat": {"Electrobank"},
+    "bionic-electrobanks": {"SelfChargingElectrobank"},
     "frosty-geothermal": {"GeothermalVent", "EntityConduitConsumer"},
     "frosty-ice-kettle": {"IceKettle"},
     "frosty-comets": {"SpaceTreeSeededComet"},
@@ -385,7 +387,7 @@ UMBRELLA_REQUIRES = {
     "plants": ("spaced-out-plants", "frosty-plants", "prehistoric-plants"),
     "critters": ("spaced-out-critters", "aquatic-squid"),
     "aquatic-ecosystems": ("pack-fluid-readers", "aquatic-squid"),
-    "bionics": ("pack-fluid-readers", "bionic-overflow", "bionic-gunk", "bionic-electrobanks"),
+    "bionics": ("pack-fluid-readers", "bionic-overflow", "bionic-bank-heat", "bionic-gunk", "bionic-electrobanks"),
     "conduits": ("frosty-geothermal",),
     "geysers": ("frosty-geothermal", "aquatic-geysers"),
     "heating-cooling": ("frosty-ice-kettle",),

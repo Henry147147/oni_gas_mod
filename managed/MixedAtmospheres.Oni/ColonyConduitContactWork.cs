@@ -28,6 +28,20 @@ namespace MixedAtmospheres.Oni
             var value=(double)kilojoules;
             return new PipeAmount(value*1024).Minus(new PipeAmount(value*16)).Minus(new PipeAmount(value*8));
         }
+        internal static bool CanTransfer(PipeAmount toBody, PipeAmount limit)
+        {
+            var sign = toBody.Sign;
+            return sign == 0 || (sign == limit.Sign && toBody.Minus(limit).Sign != sign);
+        }
+
+        // The thermal carrier has only the displayed element's specific heat.
+        // Compute the mass that gives that carrier the mixture's capacity.
+        internal static float ThermalMass(PipeAmount limit, float fluid, float body, float specificHeat)
+        {
+            var delta = (double)fluid - body;
+            if (delta == 0 || limit.Sign != Math.Sign(delta)) return 0;
+            return (float)(limit.Value / (delta * 1000 * specificHeat));
+        }
         // The conduction panel rounds its *body* temperature first. One
         // temperature step on the metal can cost more than a trace packet's
         // entire sensible heat. Limit the message itself so both participants

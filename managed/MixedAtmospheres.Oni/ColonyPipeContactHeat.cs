@@ -36,10 +36,16 @@ namespace MixedAtmospheres.Oni
         private sealed class Row
         {
             internal readonly ConduitFlow Flow;internal readonly int Cell;internal readonly PipeInventory Inventory;
-            internal readonly ConduitFlow.ConduitContents Before,Shadow;internal readonly Input Input;
+            internal readonly ConduitFlow.ConduitContents Before,Shadow;internal Input Input;
             internal Output Result;internal bool Consumed;internal int Handle;
             internal Row(ConduitFlow flow,int cell,PipeInventory inventory,ConduitFlow.ConduitContents before,ConduitFlow.ConduitContents shadow,Input input)
             {Flow=flow;Cell=cell;Inventory=inventory;Before=before;Shadow=shadow;Input=input;}
+            internal PipeAmount EarlierHeat()
+            {
+                if(Before.temperature==Shadow.temperature)return PipeAmount.Zero;
+                var carrier=ElementLoader.FindElementByHash(Shadow.element);
+                return new PipeAmount((double)Shadow.mass*carrier.specificHeatCapacity*1000*((double)Before.temperature-Shadow.temperature));
+            }
         }
         internal sealed class Scope
         {
@@ -47,6 +53,7 @@ namespace MixedAtmospheres.Oni
             private readonly List<Row> rows=new List<Row>();
             private readonly Dictionary<(ConduitFlow,int),Row> byCell=new Dictionary<(ConduitFlow,int),Row>();
             private readonly HashSet<Row> invalid=new HashSet<Row>();
+            private List<Row>? adjusted;
             private bool validated;
             internal Scope(float seconds)
             {
@@ -112,9 +119,63 @@ namespace MixedAtmospheres.Oni
                     }
                 }
             }
+            // A trace can reach equilibrium in one tick. For example, treating
+            // H2 + chlorine as pure H2 can debit more energy than the mixture
+            // contains. Change only ONI's thermal registration for this call.
+            // The network, its staged mass and the actual inventory stay intact.
+            internal void PrepareContacts()
+            {
+                foreach(var row in rows)
+                {
+                    var input=row.Input;
+                    if(invalid.Contains(row)||row.Result.BodyTemperature==input.BodyTemperature||
+                        PipeContactWork.BodyMessageKilojoules(row.Result.NativeHeatToBody,input.FluidTemperature,
+                            row.Result.CarrierTemperature,input.FluidCapacity)==0)continue;
+                    var work=PipeContactWork.IntoFluid(input.BodyCapacity,input.BodyTemperature,row.Result.BodyTemperature).Negated();
+                    var limit=row.Inventory.HeatToBody(input.BodyTemperature,ColonyConduits.MaterialLookup).Plus(row.EarlierHeat());
+                    if(PipeContactWork.CanTransfer(work,limit))continue;
+                    var carrier=ElementLoader.FindElementByHash(row.Before.element);
+                    var mass=Math.Min(row.Before.mass,PipeContactWork.ThermalMass(limit,input.FluidTemperature,
+                        input.BodyTemperature,carrier.specificHeatCapacity));
+                    Output result;
+                    for(;;mass*=.5f)
+                    {
+                        input.FluidCapacity=mass*carrier.specificHeatCapacity;
+                        result=new Output{Size=20,Version=1,CarrierTemperature=input.FluidTemperature,BodyTemperature=input.BodyTemperature};
+                        if(input.FluidCapacity<=1e-4f)break;
+                        if(Replay(&input,1,&result,1)!=0||result.Size!=20||result.Version!=1)
+                            throw new InvalidOperationException("Cannot replay the bounded pipe contact.");
+                        // Equilibration can change the carrier endpoint after
+                        // clamping. Check the rounded body step from that message.
+                        var queued=PipeContactWork.BodyMessageKilojoules(result.NativeHeatToBody,
+                            input.FluidTemperature,result.CarrierTemperature,input.FluidCapacity);
+                        result.BodyTemperature=input.BodyTemperature+queued/input.BodyCapacity;
+                        var represented=PipeContactWork.IntoFluid(input.BodyCapacity,input.BodyTemperature,result.BodyTemperature).Negated();
+                        if(PipeContactWork.CanTransfer(represented,limit))break;
+                    }
+                    row.Input=input;row.Result=result;
+                    var projection=new ConduitFlow.ConduitContents(row.Before.element,mass,input.FluidTemperature,byte.MaxValue,0);
+                    (adjusted??=new List<Row>()).Add(row);
+                    row.Flow.soaInfo.SetConduitTemperatureData(row.Flow.GetConduit(row.Cell).idx,ref projection);
+                }
+            }
+            internal void RestoreContacts()
+            {
+                if(adjusted==null||epoch!=Epoch)return;
+                foreach(var row in adjusted)
+                {
+                    if(!row.Flow.HasConduit(row.Cell))continue;
+                    var index=row.Flow.GetConduit(row.Cell).idx;
+                    var original=row.Before;
+                    original.temperature=row.Flow.soaInfo.GetConduitTemperature(index);
+                    row.Flow.soaInfo.SetConduitTemperatureData(index,ref original);
+                }
+                adjusted=null;
+            }
             internal void Validate()
             {
                 if(epoch!=Epoch)return;
+                RestoreContacts();
                 foreach(var row in rows)
                 {
                     if(invalid.Contains(row))continue;
@@ -141,8 +202,7 @@ namespace MixedAtmospheres.Oni
                 if(BitConverter.SingleToInt32Bits(after.temperature)!=BitConverter.SingleToInt32Bits(row.Result.CarrierTemperature)||
                     BitConverter.SingleToInt32Bits(shadow.temperature)!=BitConverter.SingleToInt32Bits(row.Shadow.temperature))
                 {invalid.Add(row);Mismatch();return false;}
-                var carrier=ElementLoader.FindElementByHash(row.Shadow.element);
-                var lagged=new PipeAmount((double)row.Shadow.mass*carrier.specificHeatCapacity*1000*((double)row.Before.temperature-row.Shadow.temperature));
+                var lagged=row.EarlierHeat();
                 var queuedEnergy=PipeContactWork.BodyMessageKilojoules(row.Result.NativeHeatToBody,
                     row.Input.FluidTemperature,row.Result.CarrierTemperature,row.Input.FluidCapacity);
                 var contact=PipeAmount.Zero;
@@ -221,6 +281,10 @@ namespace MixedAtmospheres.Oni
         }
         internal static bool TryTake(ConduitFlow flow,int cell,ConduitFlow.ConduitContents after,ConduitFlow.ConduitContents shadow,out PipeAmount heat)
         {heat=PipeAmount.Zero;return active!=null&&active.Take(flow,cell,after,shadow,out heat);}
-        internal static void End(Scope? scope){if(ReferenceEquals(active,scope))active=null;}
+        internal static void End(Scope? scope)
+        {
+            if(!ReferenceEquals(active,scope))return;
+            try{scope?.RestoreContacts();}finally{active=null;}
+        }
     }
 }

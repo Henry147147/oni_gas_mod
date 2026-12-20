@@ -142,6 +142,7 @@ namespace MixedAtmospheres.Oni
                     case "plant": Plant(frame); break;
                     case "wheezewort": Wheezewort(frame); break;
                     case "wild-wheezewort": WildWheezewort(frame); break;
+                    case "wheezewort-removal": WheezewortRemoval(frame); break;
                     case "frosty-alveo-vera": PlanetPackPlant(frame, true); break;
                     case "prehistoric-megafrond": PlanetPackPlant(frame, false); break;
                     case "life-support": LifeSupport(frame); break;
@@ -171,6 +172,7 @@ namespace MixedAtmospheres.Oni
                     case "mixed-pipe-pumps": MixedPipePumps(frame); break;
                     case "mixed-pipe-thermal": MixedPipeThermal(frame); break;
                     case "mixed-pipe-cold": MixedPipeCold(frame); break;
+                    case "mixed-pipe-trace-contact": MixedPipeTraceContact(frame); break;
                     case "windows-contact": WindowsContact(frame); break;
                     case "pipe-small-heat-save": PipeSmallHeatSave(frame); break;
                     case "mixed-pipe-machines": MixedPipeMachines(frame); break;

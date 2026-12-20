@@ -186,6 +186,8 @@ def other_mod_folder(name: str) -> Path:
     return folder
 # In-game scenarios that no Linux batch runs, and why.
 UNTIERED_SCENARIOS = {
+    "wheezewort-removal": "separate removal check while a plant's exhale is in flight",
+    "mixed-pipe-trace-contact": "separate cold radiant pipe regression with a small mixed packet",
     "frosty-alveo-vera": "a separate Frosty Planet Pack check with --dlc-mask 2",
     "prehistoric-megafrond": "a separate Prehistoric Planet Pack check with --dlc-mask 8",
     "every-building": "the whole building list in one game; its four parts run it in the release tier",

@@ -31,7 +31,7 @@ namespace MixedAtmospheres.Oni
             var flow=Conduit.GetFlowManager(bridge.type);
             if(!ColonyMachinePorts.Enabled||flow==null||!ColonyConduits.Owns(flow,bridge.inputCell)||!ColonyConduits.Owns(flow,bridge.outputCell))return false;
             if(!flow.HasConduit(bridge.inputCell)||!flow.HasConduit(bridge.outputCell))return true;
-            var parcel=ColonyConduits.TransferPanel(flow,bridge.inputCell,bridge.outputCell,bridge.def.pumpKGRate*dt);
+            var parcel=ColonyConduits.TransferBridge(flow,bridge.inputCell,bridge.outputCell,bridge.def.pumpKGRate*dt);
             if(parcel.Count==0)return true;
             var timer=Timer.GetValue(bridge.sm);AccessTools.Method(timer.GetType(),"Set").Invoke(timer,new object[]{1.5f,bridge,false});
             // The native exchange uses the parcel's projection; the mixture
@@ -58,13 +58,10 @@ namespace MixedAtmospheres.Oni
             var flow=Conduit.GetFlowManager(maker.def.GERM_INTAKE_CONDUIT_TYPE);var input=(int)MorbInput.GetValue(maker);var output=(int)MorbOutput.GetValue(maker);
             if(flow==null||!ColonyConduits.Owns(flow,input)||!ColonyConduits.Owns(flow,output))return false;
             if(!(bool)CanPump.Invoke(maker,null)||!flow.HasConduit(input)||!flow.HasConduit(output))return true;
-            var source=ColonyConduits.ReadSynced(flow,input);if(!((float)source.Mass>0))return true;
-            var amount=Math.Min((float)source.Mass,maker.def.GetConduitMaxPackageMass()*dt);
-            var accepted=ColonyConduits.Acceptable(flow,output,amount,ColonyConduits.ElementHash(source.Dominant));
-            if(!(accepted>0))return true;
-            var parcel=ColonyConduits.TransferAll(flow,input,output,accepted);
-            var available=0.0;foreach(var germ in parcel.Germs)if(germ.Id==maker.def.GERM_TYPE)available=Math.Floor(germ.Mass);
-            var taken=(long)Math.Min(Math.Min((long)Remaining.Invoke(maker,null),maker.def.MAX_GERMS_TAKEN_PER_PACKAGE),available);
+            var parcel=ColonyConduits.TransferBridge(flow,input,output,maker.def.GetConduitMaxPackageMass()*dt);
+            var available=parcel.WholeGerms(maker.def.GERM_TYPE);
+            if(available==0)return true;
+            var taken=Math.Min(Math.Min((long)Remaining.Invoke(maker,null),maker.def.MAX_GERMS_TAKEN_PER_PACKAGE),available);
             if(taken<=0)return true;
             // Germs the building absorbs leave the pipe as a booked biological
             // exchange, like germs that die in it.
