@@ -92,6 +92,8 @@ namespace MixedAtmospheres.Oni
                 var tank = suit.GetComponent<SuitTank>();
                 tank.storage.AddGasChunk(SimHashes.Oxygen, tank.capacity, 300, byte.MaxValue, 0, false, true);
                 var equippable = suit.GetComponent<Equippable>();
+                // Complete spawn before equipping. OnSpawn restores already worn suits.
+                equippable.Spawn();
                 equippable.Assign(suited.assignableProxy.Get());
                 suited.GetEquipment().Equip(equippable);
                 foreach (var m in new[] { suited, bare }) Db.Get().Amounts.Breath.Lookup(m.gameObject).SetValue(100);

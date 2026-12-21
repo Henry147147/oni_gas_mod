@@ -275,6 +275,7 @@ void take_tick_timing(double* out) noexcept;
 // Lifecycle boundary only, with the native submitter fenced. Apply one batch
 // of queued edits without flow, clock or biology growth. Return deferred edits.
 std::uint32_t flush_inputs(std::uint32_t* submitted=nullptr);
+std::uint32_t deferred_heat_only();
 // A zero-time native update must project lifecycle edits into its shadow too.
 [[nodiscard]] bool needs_shadow_refresh() noexcept;
 std::pair<std::uint64_t,std::uint32_t> prepare_retirement(std::uint32_t origin,std::uint32_t width,std::uint32_t height);

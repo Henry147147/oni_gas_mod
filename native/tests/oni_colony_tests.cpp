@@ -2700,6 +2700,42 @@ void retirement_control() {
     require(equal(stored[1].mass.at(water),expected),"Retirement omitted its retained reservoir");
     commit_retirement(prepared.first);finish_retirement(0,1,1);require(status().reservoir_kg==0 && status().state==1,"Reservoir retirement double-debited or retained its source");
     require(status().maximum_relative_mass_error<1e-12 && status().maximum_relative_energy_error<1e-12,"Retirement ledgers do not close");stop();
+    // A machine on the home asteroid cannot currently put heat into a
+    // sealed cell. It must not block retiring an unrelated rocket.
+    start(cfg,mats,cells,1);
+    const std::array<std::uint32_t,1> chamber{14};
+    const auto energy=[&] {
+        const auto snapshot=status();
+        return sample_region_energy(snapshot.session,snapshot.completed_frames,chamber).thermal_energy_j;
+    };
+    const auto initial_energy=energy();
+    const MAOniColonyHeat remote{14,0,5,0};
+    refuse_heat(14);queue_heat(std::span(&remote,1));
+    require(deferred_heat_only()==0,"Fresh heat counted as an attempted retry");
+    require(flush_inputs()==1 && deferred_heat_only()==1,"Paused owner did not identify its rejected heat");
+    refused=false;try{(void)prepare_retirement(14,1,1);}catch(const std::invalid_argument&){refused=true;}
+    require(refused,"Retirement ignored unplaced heat in its own region");
+    prepared=prepare_retirement(0,1,1);
+    queue_heat(std::span(&remote,1));
+    require(deferred_heat_only()==0,"New heat inherited a retry marker");
+    refused=false;try{commit_retirement(prepared.first);}catch(const std::invalid_argument&){refused=true;}
+    require(refused,"Retirement accepted new heat after preparation");cancel_retirement(prepared.first);
+    require(flush_inputs()==1 && deferred_heat_only()==0,"Merged heat was not retried as a single edit first");
+    require(flush_inputs()==1 && deferred_heat_only()==1,"Merged heat did not retain its retry");
+    prepared=prepare_retirement(0,1,1);commit_retirement(prepared.first);finish_retirement(0,1,1);
+    require(status().completed_frames==0 && energy()==initial_energy && deferred_heat_only()==1,"Retirement advanced time or erased a retry");
+    const auto waiting=checkpoint();
+    const MAOniColonyTerrain closed{1,MA_ONI_COLONY_CLOSE};
+    queue_terrain(std::span(&closed,1));
+    require(deferred_heat_only()==0,"A terrain edit was mistaken for deferred heat");
+    stop();restore(cfg,mats,waiting,1);
+    require(checkpoint()==waiting && deferred_heat_only()==0,"Restore lost queued heat or claimed it already ran");
+    refuse_heat(-1);const auto old_heat=status().committed_heat;
+    advance(1,.2,2);wait();
+    require(status().state==1 && status().committed_heat==old_heat+1 &&
+        std::abs(energy()-initial_energy-10)<1e-8 && deferred_heat_only()==0 &&
+        flush_inputs()==0 && status().committed_heat==old_heat+1,"Saved heat did not apply exactly once");
+    stop();
     std::cout<<"PASS world retirement: atomic preparation/stale refusal, full mixed phases/germs/precision/reservoir, quarantine/save guard, cold restore and clean slot reuse\n";
 }
 void input_flush_control() {

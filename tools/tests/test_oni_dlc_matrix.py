@@ -18,6 +18,7 @@ def result(mask, target="linux", loading=False, menu=False):
     ids = dlc.ids_for_mask(mask)
     return dict(status="passed-colony-owner-load" if loading else "passed-colony-owner", exit_code=0,
                 platform="native Linux" if target == "linux" else None,
+                player="unity" if target == "linux" else None, moono=False if target == "linux" else None,
                 target_platform="WindowsPlayer" if target != "linux" else "LinuxPlayer",
                 host_platform="windows" if target == "windows" else "linux", actual_windows_os=target == "windows",
                 real_unity_player=True, integration_probe=dict(Platform="LinuxPlayer" if target == "linux" else "WindowsPlayer",
@@ -83,6 +84,14 @@ class CompatibilityEvidenceTests(unittest.TestCase):
             location[keys[-1]] = value
             with self.subTest(field=field), self.assertRaises(ValueError):
                 matrix.verify_case(changed, "linux", 31, True, True)
+
+    def test_moono_cannot_supply_a_linux_unity_result(self):
+        for marker in ({"player": "moono", "moono": True}, {"player": "moono"}, {"moono": True},
+                       {"moono_player": {"release": "test"}}, {"player": None}, {"moono": None}):
+            data = result(1)
+            data.update(marker)
+            with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "Unity player"):
+                matrix.verify_case(data, "linux", 1, False, False)
 
     def test_proton_cannot_fill_the_windows_os_row_and_host_metadata_is_required(self):
         with self.assertRaises(ValueError):

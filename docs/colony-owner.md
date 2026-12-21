@@ -2257,11 +2257,11 @@ and load together).
   an extraction never reaches past it into a cell another request already
   counted), with a consumed-mass callback. The storage is credited what the
   owner's receipt reports, at its temperature and with its germs, a tick
-  later. Requests in flight count against the storage's room; one that waits
-  5 s without an answer frees it. A consumer or storage gone when its receipt
-  arrives gives the gas back to the world at its cell. Cells the owner does
-  not hold, and the whole component while the owner is not active, keep
-  Rephysicalized's own logic.
+  later. Each request holds its own space for up to 5 s. A late receipt
+  returns the gas to its original cell without affecting newer requests.
+  The same applies if the consumer or its storage has disappeared.
+  Rephysicalized keeps its own logic for cells outside the owner and
+  whenever the owner is inactive.
 - **What reads the result.** `PlantGasConsumer` reads its buffer every
   second and starves below 20 g, `OxidizerLowStatus` shows a status while the
   buffer is low and Rephysicalized's critter breathing uses its storage. With
@@ -2302,6 +2302,11 @@ and load together).
   the main menu with Rephysicalized first, where the mod must start and
   Player.log must name the game methods it runs beside Rephysicalized's
   patches on ([other mods](game-update-resilience.md#other-mods)).
+  With a build that defaults to plant breathing off, add
+  `--rephysicalized-breathing-plants` to a separate Linux or Proton run
+  with Rephysicalized staged. This enables the crop buffer in that
+  disposable profile only. Keep a default-settings control. Under Proton,
+  load Mixed Atmospheres first. See the [companion tests](pre-1.16.2-review.md#rephysicalized-oxygen-and-load-order).
 
 ## Scenarios
 

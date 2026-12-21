@@ -445,7 +445,10 @@ def playtest(args, state: Path, session: dict) -> int:
             "enabledForDlc": ["", *common.oni_dlc.DLC_IDS], "crash_count": 0, "reinstall_path": None,
             "staticID": MOD_ID}]
         # Other mods around the package, as on the Linux runner (a player's own mod list and its order).
-        common.add_extra_mods(mods, profile / "mods/Dev", getattr(args, "extra_mod", None), getattr(args, "extra_mod_first", None))
+        breathing_plants = getattr(args, "rephysicalized_breathing_plants", False) is True
+        common.add_extra_mods(mods, profile / "mods/Dev", getattr(args, "extra_mod", None), getattr(args, "extra_mod_first", None),
+                              breathing_plants=breathing_plants)
+        result["requested_breathing_plants"] = breathing_plants
         result["mods"] = [entry["label"]["id"] for entry in mods]
         common.write_json(profile / "mods/mods.json", {"version": 1, "mods": mods})
         load_fixture = None
@@ -762,6 +765,8 @@ def main() -> int:
     parser.add_argument("--load-save", type=Path)
     parser.add_argument("--extra-mod", type=Path, action="append", metavar="FOLDER",
                         help="Also install and enable this built mod folder after the package; repeatable")
+    parser.add_argument("--rephysicalized-breathing-plants", action="store_true",
+                        help="Enable Rephysicalized plant breathing in this test profile for the crop check")
     parser.add_argument("--extra-mod-first", type=Path, action="append", metavar="FOLDER",
                         help="Like --extra-mod, but the game loads this mod before the package; repeatable")
     parser.add_argument("--resave-before-resume", action="store_true")

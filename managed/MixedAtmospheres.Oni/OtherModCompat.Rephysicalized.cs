@@ -9,8 +9,8 @@ namespace MixedAtmospheres.Oni
 {
     // Other mods' components that read or change gases themselves
     // (docs/colony-owner.md#other-mods-rephysicalized). Rephysicalized
-    // (Workshop item 3609531831) gives every fuel burner, crop and, with its
-    // RealBreathing option, critter an oxygen intake of its own,
+    // (Workshop item 3609531831) gives fuel burners, crops with plant
+    // breathing enabled and critters with RealBreathing an oxygen intake,
     // Rephysicalized.DualGasElementConsumer. Its ConsumeBreathableGases reads
     // Grid.Element and Grid.Mass of each cell within its radius and, when the
     // cell's shown element is an oxidizer (oxygen, polluted oxygen), asks for
@@ -194,10 +194,10 @@ namespace MixedAtmospheres.Oni
 
         // ---- the intake
 
-        private sealed class Request
+        private sealed class Request : IntakeLedger.Reservation
         {
             internal KMonoBehaviour? Consumer; internal Storage? Storage; internal IntakeLedger? Ledger;
-            internal int Cell; internal float Amount;
+            internal int Cell;
         }
         private static readonly Stack<Request> pool = new Stack<Request>();
         private static readonly ConditionalWeakTable<KMonoBehaviour, IntakeLedger> ledgers = new ConditionalWeakTable<KMonoBehaviour, IntakeLedger>();
@@ -237,7 +237,7 @@ namespace MixedAtmospheres.Oni
             var ledger = ledgers.GetValue(consumer, _ => new IntakeLedger());
             var now = GameClock.Instance != null ? (double)GameClock.Instance.GetTime() : 0;
             if (ledger.Expire(now, ExpireSeconds))
-                Debug.LogWarning("[Mixed Atmospheres] Other-mod compatibility: an oxygen intake's requests got no answer for " + ExpireSeconds + " s; its room is freed.");
+                Debug.LogWarning("[Mixed Atmospheres] Other-mod compatibility: an oxygen request went unanswered for " + ExpireSeconds + " s. Its reserved space has been released.");
             var center = Grid.PosToCell(consumer.transform.GetPosition() + offset);
             RadialCells(center, radius, cells);
             var stored = storage != null ? storage.GetMassAvailable(oxidizer) : 0f;
@@ -281,8 +281,8 @@ namespace MixedAtmospheres.Oni
                     if (keep)
                     {
                         var request = pool.Count != 0 ? pool.Pop() : new Request();
-                        request.Consumer = consumer; request.Storage = storage; request.Ledger = ledger; request.Cell = cell; request.Amount = amount;
-                        ledger.Request(amount, now); RequestedKg += amount;
+                        request.Consumer = consumer; request.Storage = storage; request.Ledger = ledger; request.Cell = cell;
+                        ledger.Request(request, amount, now); RequestedKg += amount;
                         var handle = Game.Instance.massConsumedCallbackManager.Add(consumed, request, "MixedAtmospheres.Rephysicalized");
                         SimMessages.ConsumeMass(cell, id, amount, 0, handle.index);
                     }
@@ -292,15 +292,15 @@ namespace MixedAtmospheres.Oni
             }
         }
 
-        // The owner's receipt: the storage gets what was taken. A consumer or
-        // storage gone by then gives the gas back to the world at its cell.
+        // Expired reservations and vanished consumers or storage return the
+        // actual delivery to its original cell, including temperature and germs.
         private static void Consumed(Sim.MassConsumedCallback info, object data)
         {
             if (!(data is Request request)) return;
             try
             {
-                var credit = request.Consumer != null && request.Storage != null;
-                request.Ledger?.Settle(request.Amount, info.mass, credit);
+                var canStore = request.Consumer != null && request.Storage != null;
+                var credit = request.Ledger?.Settle(request, info.mass, canStore) == true;
                 if (info.mass > 0f)
                 {
                     var id = ElementLoader.elements[info.elemIdx].id;

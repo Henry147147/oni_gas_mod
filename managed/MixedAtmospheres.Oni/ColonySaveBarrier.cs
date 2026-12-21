@@ -204,13 +204,18 @@ namespace MixedAtmospheres.Oni
         {
             using var receiptPumpSuspension=ColonyOwner.SuspendReceiptPump();
             using var follow=ColonyReaderPin.FollowOwner();
-            if(OniNativeColony.InputFlushVersion()!=1)
+            if(OniNativeColony.InputFlushVersion()!=2)
                 throw new NotSupportedException("World teardown requires matching native input-boundary support.");
             _=Settle();settledForSave=false;
             for(var round=0;round<64;++round)
             {
                 OniNativeColony.Check(OniNativeColony.FlushInputs(out var submitted,out var deferred));
-                if(submitted==0&&deferred==0&&Quiescent(out var status))return Record(status);
+                // Some heat edits need flow or cooling before the target can accept
+                // them. Another zero-time tick cannot help. Only leave retries that
+                // native code actually attempted, after publishing all other work.
+                if(submitted==deferred && Quiescent(out var status) &&
+                    (deferred==0 || round>0 && OniNativeColony.DeferredHeatOnly()==deferred))
+                    return Record(status);
                 ColonyOwner.InvalidateLifecycleReadings();
                 // Install the edited owner's vacuum/mass in native buffers as
                 // well as managed Grid. Otherwise cleanup could refund an old

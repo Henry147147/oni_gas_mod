@@ -38,7 +38,7 @@ namespace MixedAtmospheres.Oni
         private static readonly Dictionary<string, double> recorded = new Dictionary<string, double>();
         private static readonly List<GameObject> powered = new List<GameObject>();
 
-        internal static void Reset() { Results.Clear(); index = 0; Next(); }
+        internal static void Reset() { previousPins.Clear(); Results.Clear(); index = 0; Next(); }
         private static int extraShift, pendingShift, homeWorld = -1;
         private static void Next() { extraShift += pendingShift; pendingShift = 0; Current = new Result(); started = 0; step = 0; recorded.Clear(); powered.Clear(); filling = null; pipeCells.Clear(); generators.Clear(); mixedFilters.Clear();mixedSensors.Clear();mixedDiseaseSensor=null;mixedBoundaryJobs.Clear();mixedPumps.Clear();mergeDebris.Clear();mixedPumpHeldOutputs.Clear();mixedPumpDischargeSources.Clear();mixedOutputJobs.Clear();mixedTeardownPipes.Clear();mixedValves.Clear();mixedThermalBody=null; }
 
@@ -51,6 +51,7 @@ namespace MixedAtmospheres.Oni
             if (!RunOne(names[index], status)) return false;
             Results.Add(Current); ++index;
             if (index >= names.Length) return true;
+            RestoreScenarioSettings();
             Next(); return false;
         }
         private static bool RunOne(string name, OniNativeColony.Status status)
@@ -2615,6 +2616,19 @@ namespace MixedAtmospheres.Oni
         internal static bool Vanilla => !ColonyOwner.Active;
         private static int ColonyFrame() => (int)((Vanilla ? VanillaFrames : ColonyOwner.Status.CompletedFrames) - started);
         private static void Record(string name, bool passed, string detail) => Current.Checks.Add(new Check { Name = name, Passed = passed, Detail = detail });
+        // A later scenario starts with the same settings it would get on
+        // its own. Preserve the final scenario's settings for save tests.
+        private static readonly Dictionary<string, object> previousPins = new Dictionary<string, object>();
+        private static void RestoreScenarioSettings()
+        {
+            if (previousPins.Count == 0) return;
+            var colony = ModSettingsRuntime.Colony ?? throw new InvalidOperationException("Missing colony settings between scenarios.");
+            foreach (var pin in previousPins) colony = colony.With(pin.Key, pin.Value);
+            var (applied, message) = ModSettingsRuntime.ChangeColony(colony);
+            if (!applied) throw new InvalidOperationException("Could not restore colony settings between scenarios. " + message);
+            previousPins.Clear();
+        }
+
         // Pins colony settings that a scenario's fixed inputs depend on, so a
         // later change of their defaults leaves the scenario as it was
         // (applied to this colony at once, as the settings window does). A
@@ -2623,7 +2637,11 @@ namespace MixedAtmospheres.Oni
         {
             if (Vanilla) return;
             var colony = ModSettingsRuntime.Colony ?? throw new InvalidOperationException("The scenario's colony has no settings to pin.");
-            foreach (var (key, value) in pins) colony = colony.With(key, value);
+            foreach (var (key, value) in pins)
+            {
+                if (!previousPins.ContainsKey(key)) previousPins.Add(key, colony[key]);
+                colony = colony.With(key, value);
+            }
             var (applied, message) = ModSettingsRuntime.ChangeColony(colony);
             if (!applied) throw new InvalidOperationException("The scenario's colony settings could not be pinned: " + message);
         }

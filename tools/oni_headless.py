@@ -548,7 +548,7 @@ def stage_extra_mod(source: Path, dev: Path, taken: set[str]) -> dict:
             "staticID": identity}
 
 
-def add_extra_mods(mods: list[dict], dev: Path, after, first) -> None:
+def add_extra_mods(mods: list[dict], dev: Path, after, first, *, breathing_plants: bool = False) -> None:
     """Other mods around the package, each a built mod folder (mod.yaml, mod_info.yaml and its DLLs).
 
     `after`: loaded after the package, e.g. a mod that uses docs/face-forces.md. `first`: loaded
@@ -558,6 +558,16 @@ def add_extra_mods(mods: list[dict], dev: Path, after, first) -> None:
         mods.append(stage_extra_mod(Path(extra).resolve(), dev, {entry["label"]["id"] for entry in mods}))
     for position, extra in enumerate(first if isinstance(first, (list, tuple)) else []):
         mods.insert(position, stage_extra_mod(Path(extra).resolve(), dev, {entry["label"]["id"] for entry in mods}))
+
+    if breathing_plants:
+        # Newer Rephysicalized builds default to no crop gas consumer. Only
+        # opt-in tests need the PLib setting in their disposable game profile.
+        if not (dev / "Rephysicalized/Rephysicalized.dll").is_file():
+            raise ValueError("--rephysicalized-breathing-plants requires a staged Rephysicalized mod")
+        config = dev.parent / "config/Rephysicalized/config.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        with config.open("x", encoding="utf-8") as stream:
+            json.dump({"BreathingPlants": True}, stream)
 
 
 def release_mode_error(manifest: dict, mode: str, resume: bool = False, first: bool = False) -> str | None:
@@ -1412,7 +1422,9 @@ def playtest(args, state: Path, session: dict) -> int:
                   "version": mono_label_version(mod_id)}, "status": 1, "enabled": True,
         "enabledForDlc": ["", *oni_dlc.DLC_IDS], "crash_count": 0, "reinstall_path": None,
         "staticID": "MixedAtmospheres.IntegrationProbe"}]
-    add_extra_mods(mods, profile / "mods/Dev", getattr(args, "extra_mod", None), getattr(args, "extra_mod_first", None))
+    breathing_plants = getattr(args, "rephysicalized_breathing_plants", False) is True
+    add_extra_mods(mods, profile / "mods/Dev", getattr(args, "extra_mod", None), getattr(args, "extra_mod_first", None),
+                   breathing_plants=breathing_plants)
     write_json(profile / "mods/mods.json", {"version": 1, "mods": mods})
     load_fixture = None
     load_save = getattr(args, "load_save", None)
@@ -1617,6 +1629,7 @@ def playtest(args, state: Path, session: dict) -> int:
                 "status": status, "exit_code": code, "mode": args.mode, "output": str(output), "mod_id": mod_id,
                 "requested_dlc": oni_dlc.selection(dlc_mask) if dlc_mask is not None else None,
                 "dlc_selection_verified": dlc_verified,
+                "requested_breathing_plants": breathing_plants,
                 "observed_player_exit_code": player_exit, "timed_out": timed_out,
                 "diagnostic_owner_frame_limit": owner_limit,
                 "diagnostic_owner_frame_limit_hit": stopped_for_limit,
@@ -1736,6 +1749,8 @@ def main() -> int:
     play.add_argument("--mod-id", help="Stable private Dev mod identity; defaults to MixedAtmospheres.IntegrationProbe")
     play.add_argument("--extra-mod", type=Path, action="append", metavar="FOLDER",
                       help="Also install and enable this built mod folder (mod.yaml, mod_info.yaml, DLLs) after the package; repeatable")
+    play.add_argument("--rephysicalized-breathing-plants", action="store_true",
+                      help="Enable Rephysicalized plant breathing in this test profile for the crop check")
     play.add_argument("--extra-mod-first", type=Path, action="append", metavar="FOLDER",
                       help="Like --extra-mod, but the game loads this mod before the package; repeatable")
     play.add_argument("--altered-game-file", metavar="RELATIVE_PATH",

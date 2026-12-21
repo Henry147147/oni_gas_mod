@@ -35,7 +35,7 @@ namespace MixedAtmospheres.Oni
         }
         internal static void RequireCapability()
         {
-            try{if(OniNativeColony.ClusterWorldVersion()==1&&OniNativeColony.InputFlushVersion()==1&&OniNativeColony.RetirementVersion()==1)return;}
+            try{if(OniNativeColony.ClusterWorldVersion()==1&&OniNativeColony.InputFlushVersion()==2&&OniNativeColony.RetirementVersion()==1)return;}
             catch(EntryPointNotFoundException){}
             throw new NotSupportedException("Dynamic cluster worlds require a matching native/managed bundle.");
         }

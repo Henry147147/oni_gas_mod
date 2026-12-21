@@ -89,7 +89,18 @@ namespace MixedAtmospheres.Oni
                     .Deliver(Grid.CellToPosCBC(Cell(1, 0), Grid.SceneLayer.Move));
             }
             if (Once(20, "absorb minority oxygen into a bionic tank"))
+            {
+                // Plant removal during arena setup can leave Rephysicalized
+                // oxygen refunds in flight. Settle them before sampling the
+                // sealed chamber, without advancing time or the tank chore.
+                if (RephysicalizedCompat.Installed)
+                {
+                    SpeedControlScreen.Instance.Pause(false);
+                    try { ActivityFlush(); }
+                    finally { SpeedControlScreen.Instance.Unpause(false); }
+                }
                 checkBionicRefill = BeginBionicRefill(bionicReader!);
+            }
             if (Once(26, "check the bionic refill receipt"))
             {
                 checkBionicRefill!();

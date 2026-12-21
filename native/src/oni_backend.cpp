@@ -1400,7 +1400,7 @@ MAOniResult ma_oni_colony_copy_precise_receipt(std::uint64_t sequence,std::uint8
 MAOniResult ma_oni_colony_wait() {
     return boundary([&] { ma::oni::colony::wait(); });
 }
-std::uint32_t ma_oni_colony_input_flush_version() { return 1; }
+std::uint32_t ma_oni_colony_input_flush_version() { return 2; }
 std::uint32_t ma_oni_colony_retirement_version() { return 1; }
 MAOniResult ma_oni_colony_prepare_retirement(std::uint32_t origin,std::uint32_t width,std::uint32_t height,std::uint64_t* token,std::uint32_t* bytes) {
     return boundary([&] {
@@ -1428,6 +1428,7 @@ MAOniResult ma_oni_colony_cancel_retirement(std::uint64_t token) {
 MAOniResult ma_oni_colony_finish_retirement(std::uint32_t origin,std::uint32_t width,std::uint32_t height) {
     return boundary([&]{ma::oni::colony::finish_retirement(origin,width,height);});
 }
+std::uint32_t ma_oni_colony_deferred_heat_only() { return ma::oni::colony::deferred_heat_only(); }
 MAOniResult ma_oni_colony_flush_inputs(std::uint32_t* submitted,std::uint32_t* deferred) {
     return boundary([&] {
         if(!submitted || !deferred)throw Failure(MA_ONI_INVALID_ARGUMENT,"Missing input-flush output");

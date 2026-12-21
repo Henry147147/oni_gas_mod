@@ -282,3 +282,106 @@ Use `verify-old`, `verify-new`, `full-final`, `mac-compare`, `lto-test`,
 `space-pair-*` and `win-speed`. The Windows build record is under
 `artifacts/acceptance/39d6c9e/`. Only the Windows build step of the patch
 tier was selected.
+
+## Paused heat and companion mods
+
+A running Polymer Press can leave heat queued until a cell can accept it.
+Wheezewort removal and rocket cleanup both settle pending fluid work while
+time is stopped. Waiting for every heat edit in the colony can therefore
+fail an unrelated removal.
+
+With Rephysicalized and seven other mods on a nine-world colony, the
+`rephysicalized,dlc-fluid-readers` batch failed at frame 337 on Linux,
+Moono and the Windows game under Proton. The Electrobank check stopped
+time with nine heat edits queued under the press. A trace showed the three
+pending receipts clearing in the first pass. All nine heat edits remained
+through 64 attempts. Running the 13 DLC checks without the press passed.
+
+The native backend now identifies a queue consisting entirely of heat that
+it tried and could not place at zero time. The barrier publishes the other
+work and checks the callbacks. It can then leave those heat edits for a
+later step. A new edit invalidates the check. Rocket retirement still
+refuses heat within the retiring region. No new field is saved.
+The native Linux and Windows tests verified that a cold restore preserved
+two merged 5 J edits, applied exactly 10 J on the next tick and left no
+second credit.
+
+The private builds passed all 25 checks in the original failing batch on
+all three players. The Linux save loaded cold and again from the main menu,
+matched the encoded state and advanced 300 more frames. The original
+Wheezewort report had no save. We did not reproduce runaway oxygen, and
+the shared code path alone cannot establish the cause of that report.
+
+### Rephysicalized oxygen and load order
+
+Each oxygen request owns its reservation. A later request used to delay
+expiry of all older ones. An expired receipt could clear a newer reservation
+and credit oxygen twice against the same storage space. The corrected
+ledger expires each request independently and returns late deliveries to
+their cell. The standalone tests cover out-of-order receipts, continuous
+traffic, multiple expirations and a missing consumer.
+
+Two local Rephysicalized builds both identify themselves as 1.0.7. The
+newer one defaults to no crop gas buffer. For the dedicated crop check
+use `--rephysicalized-breathing-plants` with the staged companion.
+The launchers write this option only in the disposable test profile.
+All three players passed the 39 original report checks at the newer
+defaults. With plant breathing on, they passed all 51 including the
+dedicated machinery, pipe and plant checks.
+
+On Proton, **put Mixed Atmospheres above Rephysicalized** in the Mods
+menu. Each Rephysicalized build crashed in Harmony during its own
+`OnLoad` even when it was the only installed mod. The
+[earlier load-order controls](playtest-1.15.0.md#rephysicalized-first-on-the-windows-build)
+explain why the Mixed Atmospheres guard must load first. These runs
+cannot establish what happens on a native Windows PC.
+
+### Test setup
+
+On compact Spaced Out! home worlds, split the following batches into two
+games so the last two rooms fit. Keep all five packs, the same eight
+companions and every assertion across the two games. These are additional checks
+outside the release plan.
+
+- `wild-wheezewort,wheezewort-removal,mixed-conduction-panel,mixed-pipe-trace-contact,mixed-pipe-cold,mixed-pipe-thermal,sandbox-heat-mixture`
+- `rephysicalized,dlc-fluid-readers` with plant breathing enabled
+
+The suit test now finishes spawning the equipment before equipping it.
+This removed a duplicate oxygen provider assertion on all three players.
+The DLC receipt checker also distinguishes Moono from Linux Unity even
+when both report the same platform.
+
+Two other problems depended on scenario order. Both fixes are confined
+to the test harness.
+
+- The panel test enables evaporation below boiling and real gas source
+  energy. A subsequent storage test inherited these settings and measured
+  about 11.945 kg of liquid water after releasing 12 kg. Germ checks also
+  failed. Removing all five companion mods gave the same result. Restoring
+  the pinned values between scenarios brought the measured liquid back to
+  12.000007 kg. All 28 checks passed with the five mods. The release batch
+  in its usual order also passed all 47 checks with them.
+- A five-scenario colony exposed oxygen refunds during the Bionic tank
+  test. In one trace the tank drew 1.6 kg once while two earlier 4 g
+  transfers returned to the room. The apparent loss was 1.592 kg.
+  With Rephysicalized present, the test settles outstanding work at zero
+  time before taking the baseline. Both repeats passed all 39 checks.
+  The frame numbers and acceptance limits are unchanged.
+
+The separate Fans companion tried to rotate an animation controller
+missing from the Wall Fan tile. A private companion build guarded that
+operation and kept the rotation event. Its Linux run passed 23 fan checks
+and saved twice. This fix belongs to the companion and is outside the
+Mixed Atmospheres package.
+
+### Startup failures
+
+Game package `c7aedc1` passed 185 of 188 steps. Two Moono launches crashed
+during .NET garbage collection and a third stalled at the splash screen.
+One independent repeat also crashed during collection. In two of the
+three dumps neither native mod library was mapped. Both short and full
+post-game waits preceded crashes. All missing gameplay checks passed in
+separate repeats, including the third building survey. The failed attempts
+stay in the original results. The private test host also returned incorrect
+bytes from independent memory checks. These results are provisional and
+do not establish the cause of each process failure.

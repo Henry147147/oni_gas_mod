@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace MixedAtmospheres.Oni
 {
@@ -10,10 +11,21 @@ namespace MixedAtmospheres.Oni
     {
         // Requested and not yet answered by a consumed-mass receipt (kg).
         internal float InFlight { get; private set; }
-        internal int Pending { get; private set; }
+        internal int Pending => pending.Count;
         internal double Requested, Credited, Returned;
         internal int Expired;
-        private double lastRequest;
+        private readonly LinkedList<Reservation> pending = new LinkedList<Reservation>();
+
+        // The game pools its callback data. Keep the queue node with that
+        // data until the receipt arrives, even if we free the room earlier.
+        internal class Reservation
+        {
+            internal readonly LinkedListNode<Reservation> Node;
+            internal double SentAt;
+            internal float Amount;
+
+            internal Reservation() => Node = new LinkedListNode<Reservation>(this);
+        }
 
         // Room in the component's storage: its capacity less what it holds
         // and what is on its way.
@@ -36,25 +48,44 @@ namespace MixedAtmospheres.Oni
             return take > 0 ? take : 0f;
         }
 
-        internal void Request(float amount, double now)
+        internal void Request(Reservation request, float amount, double now)
         {
-            InFlight += amount; ++Pending; Requested += amount; lastRequest = now;
+            pending.AddLast(request.Node);
+            request.SentAt = now;
+            request.Amount = amount;
+            InFlight += amount;
+            Requested += amount;
         }
 
-        // A receipt for a request of `asked` kg that delivered `got` kg.
-        internal void Settle(float asked, float got, bool credited)
+        private void Release(Reservation request)
         {
-            InFlight = Pending <= 1 ? 0f : Math.Max(0f, InFlight - asked);
-            Pending = Math.Max(0, Pending - 1);
-            if (got > 0) { if (credited) Credited += got; else Returned += got; }
+            pending.Remove(request.Node);
+            InFlight = Pending == 0 ? 0f : Math.Max(0f, InFlight - request.Amount);
         }
 
-        // Requests that were never answered (the owner stopped, a load
-        // dropped its queue) must not hold the room for ever.
+        // A late receipt still carries gas. Once its room was released,
+        // return that gas to the cell without touching a newer request.
+        internal bool Settle(Reservation request, float got, bool canStore)
+        {
+            var reserved = request.Node.List == pending;
+            if (reserved) Release(request);
+            var credit = reserved && canStore;
+            if (got > 0) { if (credit) Credited += got; else Returned += got; }
+            return credit;
+        }
+
+        // Requests are sent in simulation time order. A steady stream of
+        // new requests must not extend the life of a lost one.
         internal bool Expire(double now, double after)
         {
-            if (Pending == 0 || now - lastRequest < after) return false;
-            InFlight = 0; Pending = 0; ++Expired; return true;
+            var expired = false;
+            while (pending.First is { } first && now - first.Value.SentAt >= after)
+            {
+                Release(first.Value);
+                ++Expired;
+                expired = true;
+            }
+            return expired;
         }
     }
 }

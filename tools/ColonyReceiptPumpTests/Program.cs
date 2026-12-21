@@ -138,6 +138,29 @@ internal static class Program
   TestRuntime.DispatchAction=()=>{TestRuntime.DispatchAction=null;ColonyOwner.Active=false;};ColonyOwner.CommitTestPublication(18,2);
   Check(!ColonyOwner.TestState.Armed,"publication armed the idle pump after its owner stopped");
  }
+ static void PausedHeatControls()
+ {
+  TestRuntime.Reset();OniNativeColony.FlushVersion=1;
+  var incompatible=false;
+  try{ColonySaveBarrier.FlushInputs();}catch(NotSupportedException){incompatible=true;}
+  Check(incompatible&&Game.ZeroCalls==0,"lifecycle accepted an older native input boundary");
+
+  TestRuntime.Reset();OniNativeColony.Current.CompletedFrames=18;
+  OniNativeColony.Submitted=OniNativeColony.Deferred=OniNativeColony.RetryHeat=9;
+  OniNativeColony.FlushWork=()=>OniNativeColony.Pending.AddRange(Records(3));
+  Check(ColonySaveBarrier.FlushInputs()==18&&OniNativeColony.FlushCalls==2&&Game.ZeroCalls==2,
+   "did not publish once before leaving rejected heat queued");
+  Check(OniNativeColony.Pending.Count==0&&TestRuntime.Dispatches.Count==3&&OniNativeColony.Deferred==9&&Game.PositiveCalls==0,
+   "paused heat lost receipts, dropped edits or advanced the clock");
+
+  foreach(var retries in new uint[]{0,8})
+  {
+   TestRuntime.Reset();OniNativeColony.Submitted=OniNativeColony.Deferred=9;OniNativeColony.RetryHeat=retries;
+   var blocked=false;
+   try{ColonySaveBarrier.FlushInputs();}catch(InvalidOperationException e){blocked=e.Message.Contains("could not settle all owner inputs");}
+   Check(blocked&&OniNativeColony.FlushCalls==64&&Game.PositiveCalls==0,"a stalled non-heat edit escaped teardown");
+  }
+ }
  static void ThermalSaveControls()
  {
   TestRuntime.Reset();ColonyOwnedStorage.ThermalPendingChecks=2;
@@ -226,7 +249,7 @@ internal static class Program
    ColonySaveBarrier.StepSeconds=0;ColonyOwner.CommitTestPublication(18,4);Check(OniNativeColony.Pending.Count==0,"opt-out changed original zero-time full publication");NoAdvance();Console.WriteLine("PASS receipt pump opt-out: "+checks+" assertions; original publication drains, idle pump does not.");return 0;
   }
   if(args.Length!=0)throw new ArgumentException("Unknown receipt pump control argument");
-  StateControls();PrefixControls();GuardControls();ReentryControls();FaultControls();StepFaultControls();PassThroughControls();CustodyControls();ThermalSaveControls();BatchSaveControls();EmptyPumpAllocation();PacketControls();NativePublicationControls();
+  StateControls();PrefixControls();GuardControls();ReentryControls();FaultControls();StepFaultControls();PassThroughControls();CustodyControls();PausedHeatControls();ThermalSaveControls();BatchSaveControls();EmptyPumpAllocation();PacketControls();NativePublicationControls();
   Console.WriteLine("PASS idle receipt pump: "+checks+" assertions; actual delivery, arming, pump, native-publication and save-barrier bodies with deterministic clock/fake endpoints.");
 #if GAME_MONO
   Console.WriteLine("Game Mono allocation counter unsupported; allocation assertions omitted, functional controls retained.");

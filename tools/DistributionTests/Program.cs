@@ -220,16 +220,34 @@ static class Program
         Check(IntakeLedger.Take(0.6, 0f, 1f) == 0 && IntakeLedger.Take(0.6, 0.04f, -1f) == 0, "no negative take");
         Check(IntakeLedger.Room(1f, 0.3f, 0.5f) == 1f - 0.3f - 0.5f && IntakeLedger.Room(1f, 0.8f, 0.5f) == 0 && IntakeLedger.Room(1f, 0.3f, -2f) == 0.7f, "room");
         var ledger = new IntakeLedger();
-        ledger.Request(0.04f, 10); ledger.Request(0.02f, 10.2);
+        var a = new IntakeLedger.Reservation();
+        var b = new IntakeLedger.Reservation();
+        ledger.Request(a, 0.04f, 10); ledger.Request(b, 0.02f, 10.2);
         Check(ledger.Pending == 2 && Math.Abs(ledger.InFlight - 0.06f) < 1e-7, "two requests in flight");
-        ledger.Settle(0.04f, 0.035f, true);
+        Check(ledger.Settle(a, 0.035f, true), "credit the actual receipt");
         Check(ledger.Pending == 1 && Math.Abs(ledger.InFlight - 0.02f) < 1e-7 && Math.Abs(ledger.Credited - 0.035f) < 1e-9, "a receipt settles its request, not more");
-        ledger.Settle(0.02f, 0.02f, false);
+        Check(!ledger.Settle(b, 0.02f, false), "a missing storage returns the gas");
         Check(ledger.Pending == 0 && ledger.InFlight == 0 && Math.Abs(ledger.Returned - 0.02f) < 1e-9 && Math.Abs(ledger.Requested - 0.06f) < 1e-7, "the last receipt clears the flight; a gone consumer's gas is returned");
-        ledger.Request(0.04f, 20);
+
+        ledger.Request(a, 0.04f, 20);
         Check(!ledger.Expire(24, 5) && ledger.Expire(25.5, 5) && ledger.InFlight == 0 && ledger.Pending == 0 && ledger.Expired == 1, "an unanswered request frees its room");
-        ledger.Settle(0.04f, 0.04f, true);
-        Check(ledger.InFlight == 0 && ledger.Pending == 0, "a late receipt after expiry stays at zero");
+        ledger.Request(b, 0.03f, 26);
+        var credited = ledger.Credited;
+        Check(!ledger.Settle(a, 0.04f, true) && ledger.Credited == credited && Math.Abs(ledger.Returned - 0.06f) < 1e-7, "return a late delivery to its cell");
+        Check(ledger.Pending == 1 && ledger.InFlight == 0.03f && ledger.Settle(b, 0.03f, true), "the newer reservation survives a late receipt");
+
+        ledger.Request(a, 0.04f, 30);
+        for (var second = 31; second <= 45; ++second)
+        {
+            ledger.Request(b, 0.01f, second);
+            Check(ledger.Expire(second, 5) == (second == 35), "only the dropped request reaches five seconds");
+            Check(ledger.Settle(b, 0.01f, true), "out-of-order receipt during continuous traffic");
+            Check(ledger.Pending == (second < 35 ? 1 : 0), "newer traffic cannot keep the old request alive");
+        }
+        Check(ledger.InFlight == 0 && ledger.Expired == 2 && !ledger.Settle(a, 0, true), "an empty late receipt leaves the ledger clear");
+
+        ledger.Request(a, 0.02f, 46); ledger.Request(b, 0.02f, 46);
+        Check(ledger.Expire(51, 5) && ledger.Expired == 4 && ledger.Pending == 0 && ledger.InFlight == 0, "expire every request due together");
     }
 
     private static bool Refused(Action parse, string why)

@@ -31,6 +31,31 @@ import oni_native_domain_evidence as domain_evidence
 class ExtraModTests(unittest.TestCase):
     """--extra-mod installs another mod's built folder beside the package (docs/face-forces.md)."""
 
+    def test_rephysicalized_plant_breathing_is_opt_in_and_profile_local(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "dist/companion"
+            source.mkdir(parents=True)
+            (source / "mod.yaml").write_text("staticID: Rephysicalized\n")
+            (source / "mod_info.yaml").write_text("APIVersion: 2\n")
+            (source / "Rephysicalized.dll").write_bytes(b"MZ")
+            dev = root / "mods/Dev"
+            config = root / "mods/config/Rephysicalized/config.json"
+            with self.assertRaisesRegex(ValueError, "Rephysicalized"):
+                runner.add_extra_mods([], dev, None, None, breathing_plants=True)
+            runner.add_extra_mods([], dev, [source], None)
+            self.assertFalse(config.exists())
+            other = root / "other/mods"
+            runner.add_extra_mods([], other / "Dev", None, [source], breathing_plants=True)
+            staged = other / "config/Rephysicalized/config.json"
+            self.assertEqual(json.loads(staged.read_bytes()), {"BreathingPlants": True})
+            self.assertFalse(config.exists())
+            self.assertFalse((source / "config.json").exists())
+            staged.write_text("{}")
+            with self.assertRaises(FileExistsError):
+                runner.add_extra_mods([], other / "Dev", None, None, breathing_plants=True)
+            self.assertEqual(staged.read_text(), "{}")
+
     def test_a_built_mod_folder_is_copied_and_enabled(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

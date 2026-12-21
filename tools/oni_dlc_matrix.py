@@ -62,6 +62,9 @@ def verify_case(data: dict, target: str, mask: int, loading: bool, menu: bool) -
     if target == "linux":
         if data.get("platform") != "native Linux":
             raise ValueError("Linux OS evidence is missing")
+        # Both players report LinuxPlayer. The launch record distinguishes them.
+        if data.get("player") != "unity" or data.get("moono") is not False or data.get("moono_player") is not None:
+            raise ValueError("The Linux DLC matrix requires the Unity player")
     elif (data.get("target_platform") != "WindowsPlayer" or data.get("real_unity_player") is not True
           or data.get("host_platform") != ("windows" if target == "windows" else "linux")
           or data.get("actual_windows_os") is not (target == "windows")):

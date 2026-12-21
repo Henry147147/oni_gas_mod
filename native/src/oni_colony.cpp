@@ -316,6 +316,10 @@ std::atomic<std::uint64_t> custody_logged{0};
 std::size_t owned_count = 0;
 std::vector<MAOniColonyTransfer> pending_transfers;
 std::vector<MAOniColonyHeat> pending_heat;
+// With inputs held, a nonzero count identifies heat that the last zero-time
+// pass tried and could not place. Appending work breaks the size match. Taking
+// any heat invalidates it. Never infer this state from a restored queue.
+std::size_t paused_heat_retries=0;
 std::vector<MAOniColonyTerrain> pending_terrain;
 std::vector<MAOniColonyReceipt> receipts;
 bool precise_receipts_enabled = false; // adapter opt-in; never part of physical state
@@ -471,6 +475,7 @@ InputBatch take_activity_inputs(InputCuts cut,bool prefix) { // inputs held
         to.assign(std::make_move_iterator(begin),std::make_move_iterator(end));from.erase(begin,end);
     };
     take(pending_transfers,out.transfers,cut.transfers);take(pending_heat,out.heat,cut.heat);
+    if(!out.heat.empty())paused_heat_retries=0;
     take(pending_terrain,out.terrain,cut.terrain);take(pending_freezes,out.freezes,cut.freezes);take(pending_germs,out.germs,cut.germs);
     std::map<std::size_t,std::uint64_t> kept;
     for(const auto& [index,token]:pending_job_tokens) {
@@ -1226,7 +1231,7 @@ void activate(std::unique_ptr<Session> next, std::uint64_t thread) {
     retiring=std::make_unique<std::atomic<std::uint8_t>[]>(owned_count);retiring_count=0;prepared_retirement.reset();
     outside_world=std::make_unique<std::atomic<std::uint8_t>[]>(owned_count);outside_known.store(false,std::memory_order_relaxed);custody_logged.store(0,std::memory_order_relaxed);
     for (std::size_t i = 0; i < owned_count; ++i) owned[i].store(next->world->state().grid.walls[i] ? 0 : 1, std::memory_order_relaxed);
-    { std::lock_guard lock(inputs); pending_transfers.clear(); pending_heat.clear(); pending_terrain.clear(); pending_freezes.clear(); pending_germs.clear(); radiation_field = std::make_shared<const std::vector<float>>(); receipts.clear();
+    { std::lock_guard lock(inputs); pending_transfers.clear(); pending_heat.clear(); paused_heat_retries=0; pending_terrain.clear(); pending_freezes.clear(); pending_germs.clear(); radiation_field = std::make_shared<const std::vector<float>>(); receipts.clear();
       pending_activity.clear();lifecycle_activity.reset();pending_activity_mode.reset();
       activity_session=next->status.session;accepted_activity_sequence=next->activity_sequence;
       requested_activity_tiers=next->world->settings().game.activity_tiers;
@@ -4124,7 +4129,7 @@ void run_frame(std::uint64_t ticket,double seconds,std::uint64_t frames,const ch
                   activity->packet.actors.push_back(static_cast<std::uint32_t>((s.config.offset_x+i%s.config.width)+(s.config.offset_y+i/s.config.width)*s.config.grid_width));
               activity->mode=pending_activity_mode;pending_activity_mode.reset();
           } else {
-              transfers.swap(pending_transfers);heat.swap(pending_heat);terrain.swap(pending_terrain);freezes.swap(pending_freezes);
+              transfers.swap(pending_transfers);heat.swap(pending_heat);paused_heat_retries=0;terrain.swap(pending_terrain);freezes.swap(pending_freezes);
               germ_edits.swap(pending_germs);job_tokens.swap(pending_job_tokens);
           }
           if(!flush_only) { s.native_arena=std::move(pending_native_arena);s.native_arena_owner_frames=frames;pending_native_arena_captures=0; }
@@ -4378,7 +4383,12 @@ void run_frame(std::uint64_t ticket,double seconds,std::uint64_t frames,const ch
             }
             s.status.committed_heat += edits.size() - deferred.size();
         }
-        if (!deferred.empty()) { std::lock_guard q(inputs); pending_heat.insert(pending_heat.end(), deferred.begin(), deferred.end()); }
+        if (!deferred.empty()) {
+            std::lock_guard q(inputs);
+            if(flush_only && pending_heat.empty() && deferred.size()==heat.size())
+                paused_heat_retries=deferred.size();
+            pending_heat.insert(pending_heat.end(), deferred.begin(), deferred.end());
+        }
         lap(1); step("reservoir");
         // Compensated source energy: this frame's machine and actor edits push
         // and draw with enthalpy, and their flow work goes back across their
@@ -5515,10 +5525,18 @@ std::vector<std::size_t> retirement_cells(const Session& s,std::uint32_t origin,
     for(std::size_t y=0;y<height;++y)for(std::size_t x=0;x<width;++x)cells.push_back(first+x+y*s.config.width);
     return cells;
 }
-bool pending_inputs() { // input lock held
-    return !pending_transfers.empty() || !pending_heat.empty() || !pending_terrain.empty() ||
+bool pending_non_heat_inputs() { // input lock held
+    return !pending_transfers.empty() || !pending_terrain.empty() ||
         !pending_freezes.empty() || !pending_germs.empty() || !receipts.empty() || !pipe_jobs.empty() || !pending_activity.empty() ||
         lifecycle_activity.has_value() || pending_activity_mode.has_value() || native_activity_ticket!=0 || !native_activity_touches.empty() || native_activity_wake_all.load(std::memory_order_relaxed);
+}
+// Retirement must still drain every input in the disappearing world. An
+// unrelated heat retry stays queued, with its original target and limit.
+bool retirement_ready(const Session& s,std::span<const std::size_t> cells) { // inputs held
+    if(pending_non_heat_inputs() || pending_heat.size()!=paused_heat_retries)return false;
+    for(const auto& h:pending_heat)
+        if(std::binary_search(cells.begin(),cells.end(),rect_index(s.config,h.public_cell)))return false;
+    return true;
 }
 void audit_retirement(Session& s) {
     auto mass=totals(*s.world);long double energy=energy_of(*s.world);
@@ -5541,13 +5559,18 @@ void audit_retirement(Session& s) {
     s.status.maximum_relative_energy_error=std::max(s.status.maximum_relative_energy_error,energy_error);
 }
 }
+std::uint32_t deferred_heat_only() {
+    std::lock_guard q(inputs);
+    if(!paused_heat_retries || pending_heat.size()!=paused_heat_retries || pending_non_heat_inputs())return 0;
+    return static_cast<std::uint32_t>(paused_heat_retries);
+}
 std::pair<std::uint64_t,std::uint32_t> prepare_retirement(std::uint32_t origin,std::uint32_t width,std::uint32_t height) {
     wait();std::pair<std::uint64_t,std::uint32_t> prepared{};
     solver.execute([&] {
     std::lock_guard lock(lifecycle);const ArithmeticScope arithmetic;
     require(session && session->status.state==1,"Rocket retirement requires a healthy owner");
-    {std::lock_guard q(inputs);require(!pending_inputs(),"Drain owner inputs and outcomes before rocket retirement");}
     auto next=std::make_unique<PreparedRetirement>();next->cells=retirement_cells(*session,origin,width,height);
+    {std::lock_guard q(inputs);require(retirement_ready(*session,next->cells),"Drain owner inputs and outcomes before rocket retirement");}
     std::vector<std::uint8_t> selected(owned_count);
     for(const auto i:next->cells) {
         require(retiring[i].load(std::memory_order_relaxed)==0,"Rocket cells are already retiring");selected[i]=1;
@@ -5618,7 +5641,7 @@ void commit_retirement(std::uint64_t token) {
     wait();std::scoped_lock lock(lifecycle,inputs,publication);
     require(session && session->status.state==1 && prepared_retirement && prepared_retirement->token==token,"Unknown or unhealthy rocket retirement");
     auto& plan=*prepared_retirement;
-    require(latest==plan.before && !pending_inputs(),"Rocket retirement preparation is stale");
+    require(latest==plan.before && retirement_ready(*session,plan.cells),"Rocket retirement preparation is stale");
     // All allocations, encoding and physical validation happened in prepare.
     // Reserve the optional diagnostic history node before changing ownership.
     if(retained_sample_frames)sample_frames.insert_or_assign(plan.after->status.completed_frames,plan.after);
@@ -5633,8 +5656,8 @@ void cancel_retirement(std::uint64_t token) {
 void finish_retirement(std::uint32_t origin,std::uint32_t width,std::uint32_t height) {
     wait();std::lock_guard lock(lifecycle);
     require(session && session->status.state==1,"Rocket retirement requires a healthy owner");
-    {std::lock_guard q(inputs);require(!pending_inputs(),"Rocket retirement cleanup still has pending work");}
     const auto cells=retirement_cells(*session,origin,width,height);const auto& world=*session->world;
+    {std::lock_guard q(inputs);require(retirement_ready(*session,cells),"Rocket retirement cleanup still has pending work");}
     for(const auto i:cells)require(retiring[i].load(std::memory_order_relaxed)!=0 && world.state().grid.walls[i] &&
         world.state().cells[i].mixture.mass()==0,"Close every evacuated rocket cell before releasing its grid slot");
     std::vector<std::uint8_t> selected(owned_count);for(const auto i:cells)selected[i]=1;
@@ -6145,7 +6168,7 @@ void restore(const MAOniColonyConfig& config, std::span<const MAOniColonyMateria
     st.trace_sink_kg = trace_kg; st.trace_sink_j = trace_j;
     {
         std::lock_guard q(inputs);
-        pending_transfers = std::move(transfers); pending_heat = std::move(heat); pending_terrain = std::move(terrain); pending_freezes = std::move(freezes);
+        pending_transfers = std::move(transfers); pending_heat = std::move(heat); paused_heat_retries=0; pending_terrain = std::move(terrain); pending_freezes = std::move(freezes);
         pending_germs = std::move(restored_germs);
         if(version>=14){pending_activity=std::move(restored_activity);lifecycle_activity=std::move(restored_lifecycle);
             pending_activity_mode=restored_mode;requested_activity_tiers=restored_requested;accepted_activity_sequence=restored_activity_sequence;

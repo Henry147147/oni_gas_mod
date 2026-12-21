@@ -212,6 +212,8 @@ namespace MixedAtmospheres.Oni
         internal static extern uint InputFlushVersion();
         [DllImport(Library, EntryPoint = "ma_oni_colony_flush_inputs", CallingConvention = CallingConvention.Cdecl)]
         internal static extern int FlushInputs(out uint submitted,out uint deferred);
+        [DllImport(Library, EntryPoint = "ma_oni_colony_deferred_heat_only", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint DeferredHeatOnly();
         [DllImport(Library, EntryPoint = "ma_oni_colony_retirement_version", CallingConvention = CallingConvention.Cdecl)]
         internal static extern uint RetirementVersion();
         [DllImport(Library, EntryPoint = "ma_oni_colony_prepare_retirement", CallingConvention = CallingConvention.Cdecl)]
