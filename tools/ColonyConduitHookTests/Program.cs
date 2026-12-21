@@ -67,6 +67,7 @@ internal static class Program
             System.Runtime.InteropServices.Marshal.SizeOf(contact.GetNestedType("Output",BindingFlags.NonPublic)!)==20,
             "Native contact layouts differ from the read-only C ABI.");
         Console.WriteLine("PASS conduit contact ABI: registered input44/output20 byte layouts, no runtime activation");
+        PipeContactScratchTests.Run(assembly);
         var hook=assembly.GetType("MixedAtmospheres.Oni.ColonyMixedPipeFlowPatch")!;
         var transpiler=hook.GetMethod("Transpiler",BindingFlags.NonPublic|BindingFlags.Static)!;
         var original=AccessTools.Method(typeof(ConduitFlow),"UpdateConduit");

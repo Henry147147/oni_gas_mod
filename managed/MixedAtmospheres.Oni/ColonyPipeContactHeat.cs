@@ -33,13 +33,13 @@ namespace MixedAtmospheres.Oni
         private static extern int PendingCompletions(out uint count);
         [DllImport("mixed_atmospheres_oni",EntryPoint="ma_oni_conduit_heat_reset",CallingConvention=CallingConvention.Cdecl)]
         private static extern int ResetCompletions();
-        private sealed class Row
+        private struct Row
         {
             internal readonly ConduitFlow Flow;internal readonly int Cell;internal readonly PipeInventory Inventory;
             internal readonly ConduitFlow.ConduitContents Before,Shadow;internal Input Input;
-            internal Output Result;internal bool Consumed;internal int Handle;
+            internal Output Result;internal bool Consumed,Invalid;internal int Handle;
             internal Row(ConduitFlow flow,int cell,PipeInventory inventory,ConduitFlow.ConduitContents before,ConduitFlow.ConduitContents shadow,Input input)
-            {Flow=flow;Cell=cell;Inventory=inventory;Before=before;Shadow=shadow;Input=input;}
+            {this=default;Flow=flow;Cell=cell;Inventory=inventory;Before=before;Shadow=shadow;Input=input;}
             internal PipeAmount EarlierHeat()
             {
                 if(Before.temperature==Shadow.temperature)return PipeAmount.Zero;
@@ -47,17 +47,67 @@ namespace MixedAtmospheres.Oni
                 return new PipeAmount((double)Shadow.mass*carrier.specificHeatCapacity*1000*((double)Before.temperature-Shadow.temperature));
             }
         }
+        // Retain at most one native batch between calls. Larger networks
+        // still replay in full, but release their oversized contact table.
+        private const int BatchSize=4096;
+        private sealed class Scratch
+        {
+            internal Row[] Rows=Array.Empty<Row>();
+            internal int Count;
+            internal readonly Dictionary<(ConduitFlow,int),int> ByCell=new Dictionary<(ConduitFlow,int),int>();
+            internal readonly Dictionary<int,int> Bodies=new Dictionary<int,int>();
+            internal readonly List<int> Admitted=new List<int>(),Adjusted=new List<int>();
+            internal Input[] Inputs=Array.Empty<Input>();
+            internal Output[] Outputs=Array.Empty<Output>();
+
+            internal void Add(Row row)
+            {
+                if(Count==Rows.Length)Array.Resize(ref Rows,Math.Max(16,Count*2));
+                var index=Count++;
+                Rows[index]=row;
+                ByCell.Add((row.Flow,row.Cell),index);
+                Bodies.Add(row.Handle,index);
+            }
+            // Leave a hole so the remaining indices and contact order stay stable.
+            internal bool SharedBody(int handle)
+            {
+                if(!Bodies.TryGetValue(handle,out var index))return false;
+                ref var prior=ref Rows[index];
+                if(!prior.Invalid){prior.Invalid=true;ByCell.Remove((prior.Flow,prior.Cell));++Excluded;}
+                ++Excluded;return true;
+            }
+            internal void Clear()
+            {
+                // Rows hold game objects and inventories. The other arrays
+                // contain only unmanaged data or indices into this scan.
+                Array.Clear(Rows,0,Count);
+                Count=0;ByCell.Clear();Bodies.Clear();Admitted.Clear();Adjusted.Clear();
+            }
+        }
+        private static Scratch? spare;
+        private static readonly Func<Input[],int,Output[],int> replayBatch=ReplayBatch;
+        private static int ReplayBatch(Input[] inputs,int count,Output[] outputs)
+        {
+            fixed(Input* source=inputs)fixed(Output* destination=outputs)
+                return Replay(source,(uint)count,destination,(uint)count);
+        }
         internal sealed class Scope
         {
-            private readonly long epoch;
-            private readonly List<Row> rows=new List<Row>();
-            private readonly Dictionary<(ConduitFlow,int),Row> byCell=new Dictionary<(ConduitFlow,int),Row>();
-            private readonly HashSet<Row> invalid=new HashSet<Row>();
-            private List<Row>? adjusted;
+            // Only the scratch storage is reused. An old Harmony finalizer
+            // must never be able to close a later call through a reused Scope.
+            private readonly long epoch=Epoch;
+            private Scratch? scratch;
             private bool validated;
-            internal Scope(float seconds)
+            internal Scope(){scratch=spare??new Scratch();spare=null;}
+            internal void Release()
             {
-                epoch=Epoch;var bodies=new Dictionary<int,Row?>();
+                var data=scratch;if(data==null)return;
+                scratch=null;data.Clear();
+                if(epoch==Epoch&&data.Rows.Length<=BatchSize)spare=data;
+            }
+            internal void Capture(float seconds)
+            {
+                var data=scratch!;
                 foreach(var sample in ColonyConduits.ThermalProbeSamples())
                 {
                     if(!(sample.Native.mass>0))continue; // Exact unprojectable traces remain held.
@@ -72,49 +122,56 @@ namespace MixedAtmospheres.Oni
                     if(record.handle!=handle){++Excluded;continue;}
                     // Several contacts on one body would need the native's
                     // sequential body update; exclude all of them.
-                    if(bodies.TryGetValue(handle,out var sharing))
-                    {
-                        if(sharing!=null){rows.Remove(sharing);byCell.Remove((sharing.Flow,sharing.Cell));bodies[handle]=null;++Excluded;}
-                        ++Excluded;continue;
-                    }
+                    if(data.SharedBody(handle))continue;
                     var carrier=ElementLoader.FindElementByHash(sample.Native.element);var definition=building.Def;
                     var input=new Input{Size=44,Version=1,Flags=definition.ThermalConductivity<1?1u:0,
                         Seconds=seconds,FluidTemperature=sample.Native.temperature,FluidCapacity=sample.Native.mass*carrier.specificHeatCapacity,
                         FluidConductivity=carrier.thermalConductivity,BodyTemperature=record.temperature,
                         BodyCapacity=definition.MassForTemperatureModification*body.Element.specificHeatCapacity,
                         ConduitConductivity=body.Element.thermalConductivity*definition.ThermalConductivity};
-                    var row=new Row(sample.Flow,sample.Cell,sample.Inventory,sample.Native,sample.Shadow,input){Handle=handle};rows.Add(row);byCell.Add((sample.Flow,sample.Cell),row);bodies.Add(handle,row);
+                    data.Add(new Row(sample.Flow,sample.Cell,sample.Inventory,sample.Native,sample.Shadow,input){Handle=handle});
                 }
+                ReplayRows(data,replayBatch);
+            }
+            private static void ReplayRows(Scratch data,Func<Input[],int,Output[],int> replay)
+            {
                 // Replay is pure; batching changes no native contact ordering or
                 // state. Shared bodies were excluded before making any call. A
                 // refused batch is replayed row by row to exclude only the
                 // inputs outside the native helper's range.
-                var admitted=new List<Row>();
-                foreach(var row in rows)
+                var admitted=data.Admitted;
+                for(var index=0;index<data.Count;++index)
                 {
+                    ref var row=ref data.Rows[index];
+                    if(row.Invalid)continue;
                     // The pinned Update on both platforms skips contacts with
                     // either capacity <=1e-4 kJ/K; its pure helpers do not.
                     if(row.Input.FluidCapacity<=1e-4f||row.Input.BodyCapacity<=1e-4f)
                         row.Result=new Output{Size=20,Version=1,CarrierTemperature=row.Input.FluidTemperature,BodyTemperature=row.Input.BodyTemperature};
-                    else admitted.Add(row);
+                    else admitted.Add(index);
                 }
-                for(var first=0;first<admitted.Count;first+=4096)
+                var capacity=Math.Min(BatchSize,data.Rows.Length);
+                if(data.Inputs.Length<capacity){data.Inputs=new Input[capacity];data.Outputs=new Output[capacity];}
+                var inputs=data.Inputs;var outputs=data.Outputs;
+                for(var first=0;first<admitted.Count;first+=BatchSize)
                 {
-                    var count=Math.Min(4096,admitted.Count-first);var inputs=new Input[count];var outputs=new Output[count];
-                    for(var i=0;i<count;++i)inputs[i]=admitted[first+i].Input;
-                    int result;
-                    fixed(Input* source=inputs)fixed(Output* destination=outputs)result=Replay(source,(uint)count,destination,(uint)count);
+                    var count=Math.Min(BatchSize,admitted.Count-first);
+                    for(var i=0;i<count;++i)inputs[i]=data.Rows[admitted[first+i]].Input;
+                    // Preserve fresh-array semantics if a helper omits a result.
+                    Array.Clear(outputs,0,count);
+                    var result=replay(inputs,count,outputs);
                     for(var i=0;i<count;++i)
                     {
-                        var row=admitted[first+i];var output=outputs[i];
+                        ref var row=ref data.Rows[admitted[first+i]];var output=outputs[i];
                         if(result!=0)
                         {
-                            var single=row.Input;Output one=default;int status;
-                            status=Replay(&single,1,&one,1);
-                            if(status!=0){invalid.Add(row);++Excluded;continue;}
-                            output=one;
+                            // A refused batch has no usable output. Retry
+                            // each original input with an empty result slot.
+                            inputs[0]=row.Input;outputs[0]=default;
+                            if(replay(inputs,1,outputs)!=0){row.Invalid=true;++Excluded;continue;}
+                            output=outputs[0];
                         }
-                        if(output.Size!=20||output.Version!=1){invalid.Add(row);++Excluded;continue;}
+                        if(output.Size!=20||output.Version!=1){row.Invalid=true;++Excluded;continue;}
                         row.Result=output;
                     }
                 }
@@ -125,10 +182,12 @@ namespace MixedAtmospheres.Oni
             // The network, its staged mass and the actual inventory stay intact.
             internal void PrepareContacts()
             {
-                foreach(var row in rows)
+                var data=scratch;if(data==null||epoch!=Epoch)return;
+                for(var index=0;index<data.Count;++index)
                 {
+                    ref var row=ref data.Rows[index];
                     var input=row.Input;
-                    if(invalid.Contains(row)||row.Result.BodyTemperature==input.BodyTemperature||
+                    if(row.Invalid||row.Result.BodyTemperature==input.BodyTemperature||
                         PipeContactWork.BodyMessageKilojoules(row.Result.NativeHeatToBody,input.FluidTemperature,
                             row.Result.CarrierTemperature,input.FluidCapacity)==0)continue;
                     var work=PipeContactWork.IntoFluid(input.BodyCapacity,input.BodyTemperature,row.Result.BodyTemperature).Negated();
@@ -155,32 +214,34 @@ namespace MixedAtmospheres.Oni
                     }
                     row.Input=input;row.Result=result;
                     var projection=new ConduitFlow.ConduitContents(row.Before.element,mass,input.FluidTemperature,byte.MaxValue,0);
-                    (adjusted??=new List<Row>()).Add(row);
+                    data.Adjusted.Add(index);
                     row.Flow.soaInfo.SetConduitTemperatureData(row.Flow.GetConduit(row.Cell).idx,ref projection);
                 }
             }
             internal void RestoreContacts()
             {
-                if(adjusted==null||epoch!=Epoch)return;
-                foreach(var row in adjusted)
+                var data=scratch;if(data==null||epoch!=Epoch)return;
+                foreach(var slot in data.Adjusted)
                 {
+                    ref var row=ref data.Rows[slot];
                     if(!row.Flow.HasConduit(row.Cell))continue;
                     var index=row.Flow.GetConduit(row.Cell).idx;
                     var original=row.Before;
                     original.temperature=row.Flow.soaInfo.GetConduitTemperature(index);
                     row.Flow.soaInfo.SetConduitTemperatureData(index,ref original);
                 }
-                adjusted=null;
+                data.Adjusted.Clear();
             }
             internal void Validate()
             {
-                if(epoch!=Epoch)return;
+                var data=scratch;if(data==null||epoch!=Epoch)return;
                 RestoreContacts();
-                foreach(var row in rows)
+                for(var index=0;index<data.Count;++index)
                 {
-                    if(invalid.Contains(row))continue;
+                    ref var row=ref data.Rows[index];
+                    if(row.Invalid)continue;
                     if(!row.Flow.HasConduit(row.Cell)||!ColonyConduits.TryRead(row.Flow,row.Cell,out var held)||!ReferenceEquals(held,row.Inventory))
-                    {invalid.Add(row);++Excluded;continue;}
+                    {row.Invalid=true;++Excluded;continue;}
                     var actual=ColonyConduits.ThermalProbeNative(row.Flow,row.Cell);
                     if(BitConverter.SingleToInt32Bits(actual.temperature)!=BitConverter.SingleToInt32Bits(row.Result.CarrierTemperature))
                     {
@@ -189,7 +250,7 @@ namespace MixedAtmospheres.Oni
                             $"body T/C/k {row.Input.BodyTemperature:R}/{row.Input.BodyCapacity:R}/{row.Input.ConduitConductivity:R}; "+
                             $"expected {row.Result.CarrierTemperature:R} ({BitConverter.SingleToInt32Bits(row.Result.CarrierTemperature):X8}), "+
                             $"actual {actual.temperature:R} ({BitConverter.SingleToInt32Bits(actual.temperature):X8}), heat {row.Result.NativeHeatToBody:R}");
-                        invalid.Add(row);Mismatch();continue;
+                        row.Invalid=true;Mismatch();continue;
                     }
                     ValidationObserved?.Invoke(row.Flow,row.Cell,row.Input);
                 }
@@ -197,11 +258,13 @@ namespace MixedAtmospheres.Oni
             }
             internal bool Take(ConduitFlow flow,int cell,ConduitFlow.ConduitContents after,ConduitFlow.ConduitContents shadow,out PipeAmount heat)
             {
-                heat=PipeAmount.Zero;if(epoch!=Epoch||!byCell.TryGetValue((flow,cell),out var row)||invalid.Contains(row))return false;
-                if(!validated||row.Consumed)return false;
+                var data=scratch;
+                heat=PipeAmount.Zero;if(data==null||epoch!=Epoch||!data.ByCell.TryGetValue((flow,cell),out var index))return false;
+                ref var row=ref data.Rows[index];
+                if(row.Invalid||!validated||row.Consumed)return false;
                 if(BitConverter.SingleToInt32Bits(after.temperature)!=BitConverter.SingleToInt32Bits(row.Result.CarrierTemperature)||
                     BitConverter.SingleToInt32Bits(shadow.temperature)!=BitConverter.SingleToInt32Bits(row.Shadow.temperature))
-                {invalid.Add(row);Mismatch();return false;}
+                {row.Invalid=true;Mismatch();return false;}
                 var lagged=row.EarlierHeat();
                 var queuedEnergy=PipeContactWork.BodyMessageKilojoules(row.Result.NativeHeatToBody,
                     row.Input.FluidTemperature,row.Result.CarrierTemperature,row.Input.FluidCapacity);
@@ -221,8 +284,9 @@ namespace MixedAtmospheres.Oni
             }
             internal void Complete()
             {
-                if(epoch!=Epoch)return;
-                foreach(var row in rows)if(!row.Consumed&&!invalid.Contains(row))++Unsettled;
+                var data=scratch;if(data==null||epoch!=Epoch)return;
+                for(var index=0;index<data.Count;++index)
+                    if(!data.Rows[index].Consumed&&!data.Rows[index].Invalid)++Unsettled;
             }
         }
         private static Scope? active;
@@ -256,7 +320,12 @@ namespace MixedAtmospheres.Oni
             catch(EntryPointNotFoundException error){throw new NotSupportedException("Native conduit heat completion observation needs a matching bundle.",error);}
             Enabled=true;
         }
-        internal static void Reset(){if(Enabled)OniNativeColony.Check(ResetCompletions());Enabled=false;active=null;failure="";ValidationObserved=null;++Epoch;Contacts=Excluded=Mismatches=Unsettled=0;ContactHeat=LaggedHeat=PipeAmount.Zero;}
+        internal static void Reset()
+        {
+            if(Enabled)OniNativeColony.Check(ResetCompletions());
+            Enabled=false;++Epoch;active?.Release();active=null;spare=null;
+            failure="";ValidationObserved=null;Contacts=Excluded=Mismatches=Unsettled=0;ContactHeat=LaggedHeat=PipeAmount.Zero;
+        }
         internal static void Capture(PipeRuntimeImage image)
         {image.Contacts=Contacts;image.Excluded=Excluded;image.Mismatches=Mismatches;image.Unsettled=Unsettled;image.ContactHeat=ContactHeat;image.LaggedHeat=LaggedHeat;}
         internal static void Restore(PipeRuntimeImage image)
@@ -277,14 +346,17 @@ namespace MixedAtmospheres.Oni
         {
             if(failure.Length>0)throw new InvalidOperationException(failure);
             if(!Enabled)return null;if(active!=null)throw new InvalidOperationException("Nested native conduit contacts are unsupported.");
-            var scope=new Scope(seconds);active=scope;return scope;
+            var scope=new Scope();active=scope;
+            try{scope.Capture(seconds);return scope;}
+            catch{End(scope);throw;}
         }
         internal static bool TryTake(ConduitFlow flow,int cell,ConduitFlow.ConduitContents after,ConduitFlow.ConduitContents shadow,out PipeAmount heat)
         {heat=PipeAmount.Zero;return active!=null&&active.Take(flow,cell,after,shadow,out heat);}
         internal static void End(Scope? scope)
         {
-            if(!ReferenceEquals(active,scope))return;
-            try{scope?.RestoreContacts();}finally{active=null;}
+            if(scope==null||!ReferenceEquals(active,scope))return;
+            try{scope.RestoreContacts();}
+            finally{active=null;scope.Release();}
         }
     }
 }
