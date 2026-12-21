@@ -991,23 +991,29 @@ Projection project(const Session& s, const MacClosedWorld& w) {
     const auto reuse_cell = [&](std::size_t i, std::size_t block, std::size_t& at) {
         const auto& ps = previous->world->state();
         if (ps.grid.walls[i] != st.grid.walls[i]) return false;
+        // A wall always has the default view and no reading.
+        if (st.grid.walls[i]) { ++reused_cells[block]; return true; }
         if (!st.occupied_volumes_m3.empty() &&
             std::memcmp(&st.occupied_volumes_m3[i], &ps.occupied_volumes_m3[i], sizeof(double)) != 0) return false;
         // Same stamp: the same value, unread (mac_cell_store.hpp).
         if (ps.cells.cell_stamp(i) != st.cells.cell_stamp(i) && !same_projected_cell(ps.cells[i], st.cells[i])) return false;
         views[i] = previous->views[i];
+        ++reused_cells[block];
+        // Phase flags include even a trace that rounds to zero in the view.
+        // Only a cell with a phase can have a reading. The next such cell
+        // will advance the cursor past any skipped readings.
+        if (!(views[i].flags & (MA_ONI_COLONY_VIEW_GAS | MA_ONI_COLONY_VIEW_LIQUID))) return true;
         const auto cell = static_cast<std::uint32_t>((geometry.offset_x + i % geometry.width) + (geometry.offset_y + i / geometry.width) * geometry.grid_width);
         const auto end = previous->block_readings[block + 1];
         while (at < end && previous->readings[at].public_cell < cell) ++at;
         if (at < end && previous->readings[at].public_cell == cell) {
-            auto r = previous->readings[at];
+            auto r = previous->readings[at++];
             auto& parts = block_parts[block];
             const auto from = previous->parts.begin() + r.first_constituent;
             r.first_constituent = static_cast<std::uint32_t>(parts.size());
             parts.insert(parts.end(), from, from + r.constituents);
             block_readings[block].push_back(r);
         }
-        ++reused_cells[block];
         return true;
     };
     const auto project_cell = [&](std::size_t i, std::size_t block) {
@@ -1015,7 +1021,12 @@ Projection project(const Session& s, const MacClosedWorld& w) {
         if (st.grid.walls[i]) return;
         v.flags = MA_ONI_COLONY_VIEW_OWNED; v.element_index = s.config.vacuum_index;
         const auto& m = st.cells[i].mixture;
-        if (m.masses.implicit_zero() || !(m.mass() > 0)) return;
+        if (m.masses.implicit_zero()) return;
+        // Validated component masses are finite and nonnegative, so the
+        // total is positive exactly when the first positive entry exists.
+        const std::vector<double>& masses = m.masses;
+        const auto first = std::find_if(masses.begin(), masses.end(), [](double mass) { return mass > 0; });
+        if (first == masses.end()) return;
         // One reading per worker thread, its storage reused cell to cell.
         thread_local experimental::ReferenceEquilibriumState scratch;
         const experimental::ReferenceEquilibriumState* evaluated = nullptr;
@@ -1031,9 +1042,8 @@ Projection project(const Session& s, const MacClosedWorld& w) {
         auto& parts = block_parts[block];
         MAOniColonyReading r{};
         r.first_constituent = static_cast<std::uint32_t>(parts.size());
-        const auto* masses = m.masses.data();
         double gas = 0, liquid = 0, best_gas = 0, best_liquid = 0; std::size_t gas_k = 0, liquid_k = 0;
-        for (std::size_t k = 0; k < registry.size(); ++k) {
+        for (std::size_t k = static_cast<std::size_t>(first - masses.begin()); k < registry.size(); ++k) {
             const double mass = masses[k]; if (mass == 0) continue;
             if (registry[k].phase == Phase::gas) { gas += mass; if (mass > best_gas) { best_gas = mass; gas_k = k; } }
             else { liquid += mass; if (mass > best_liquid) { best_liquid = mass; liquid_k = k; } }
@@ -3720,20 +3730,24 @@ MacClosedWorld evolve_germs(Session& s, MacClosedWorld world, std::span<const Ge
     // goes to a phase the cell holds.
     const bool carried = world.carries_passives();
     const auto& cat = *s.catalogue;
-    if (carried) {
-        // Whether any germ needs that: a parallel look at the cells holding
-        // passives, each stopping at the first species that settles it.
+    // Find germ cells per block and book them serially in cell order. On
+    // the opening scan also check the carriers of every kind of passive.
+    const auto germs_of = [&](bool check_carriers, const auto& book) {
         const auto& state = world.state();
         constexpr std::size_t block_size = 4096;
         const auto blocks = (state.cells.size() + block_size - 1) / block_size;
-        std::vector<std::uint8_t> stale(blocks);
+        std::vector<std::vector<std::size_t>> found(blocks);
+        std::vector<std::uint8_t> stale(check_carriers ? blocks : 0);
         const auto options = mac_kernel_default_options();
         const auto threads = static_cast<unsigned>(std::min<std::size_t>(options.threads, std::max<std::size_t>(1, blocks / options.minimum_blocks_per_thread)));
         if (blocks > 0) mac_kernel::pool_for(threads).run(blocks, [&](std::size_t block) {
-            for (std::size_t i = block * block_size; i < std::min(state.cells.size(), (block + 1) * block_size) && !stale[block]; ++i) {
+            for (std::size_t i = block * block_size; i < std::min(state.cells.size(), (block + 1) * block_size); ++i) {
                 if (state.grid.walls[i]) continue;
                 const auto& passives = state.cells[i].passive_quantities;
                 if (passives.empty()) continue;
+                for (const auto& q : passives)
+                    if (biology::disease_identity(plain_passive_identity(q.identity))) { found[block].push_back(i); break; }
+                if (!check_carriers || stale[block]) continue;
                 bool gas_needed = false, liquid_needed = false;
                 for (const auto& q : passives) {
                     if ((q.identity & passive_carrier_mask) == 0) stale[block] = 1;
@@ -3745,25 +3759,11 @@ MacClosedWorld evolve_germs(Session& s, MacClosedWorld world, std::span<const Ge
                 if (gas_needed || liquid_needed) stale[block] = 1;
             }
         });
+        // Relabelling can merge carriers within a cell. It preserves the
+        // cells and plain identities found above. Read their final lists.
         if (std::find(stale.begin(), stale.end(), 1) != stale.end()) world = MacGameKernelAccess::carried_passives(std::move(world));
-    }
-    const auto& st = world.state();
-    // The germ cells of a state, in cell order: found per block on the pool,
-    // then booked serially in the order of a plain cell loop.
-    const auto germs_of = [](const MacTransportState& state, const auto& book) {
-        constexpr std::size_t block_size = 4096;
-        const auto blocks = (state.cells.size() + block_size - 1) / block_size;
-        std::vector<std::vector<std::size_t>> found(blocks);
-        const auto options = mac_kernel_default_options();
-        const auto threads = static_cast<unsigned>(std::min<std::size_t>(options.threads, std::max<std::size_t>(1, blocks / options.minimum_blocks_per_thread)));
-        if (blocks > 0) mac_kernel::pool_for(threads).run(blocks, [&](std::size_t block) {
-            for (std::size_t i = block * block_size; i < std::min(state.cells.size(), (block + 1) * block_size); ++i) {
-                if (state.grid.walls[i]) continue;
-                for (const auto& q : state.cells[i].passive_quantities)
-                    if (biology::disease_identity(plain_passive_identity(q.identity))) { found[block].push_back(i); break; }
-            }
-        });
-        for (const auto& list : found) for (const auto i : list) book(i, state.cells[i].passive_quantities);
+        const auto& current = world.state();
+        for (const auto& list : found) for (const auto i : list) book(i, current.cells[i].passive_quantities);
     };
     // The germ cultures as flat (cell, identity) entries, and what the world
     // holds per identity (disease identities are 1..256).
@@ -3772,7 +3772,7 @@ MacClosedWorld evolve_germs(Session& s, MacClosedWorld world, std::span<const Ge
     // sorted with its gas-carried identities first).
     biology::Field cells, wet; cells.reserve(s.germ_cells + s.germ_cells / 2 + 64);
     std::array<long double, 257> before{};
-    germs_of(st, [&](std::size_t i, const PassiveQuantities& passives) {
+    germs_of(carried, [&](std::size_t i, const PassiveQuantities& passives) {
         for (const auto& q : passives) {
             const auto identity = plain_passive_identity(q.identity);
             if (!biology::disease_identity(identity)) continue;
@@ -3781,6 +3781,7 @@ MacClosedWorld evolve_germs(Session& s, MacClosedWorld world, std::span<const Ge
         }
     });
     part("scan");
+    const auto& st = world.state();
     const auto previous = s.accounts;
     const auto held_in = [&](std::size_t i, std::uint64_t identity) { return biology::quantity_in(cells, i, identity) + biology::quantity_in(wet, i, identity); };
     // The edits of the gas-carried cultures (of every culture without
@@ -3933,8 +3934,7 @@ MacClosedWorld evolve_germs(Session& s, MacClosedWorld world, std::span<const Ge
     // Audit: per identity, the world holds what it held plus the stage's
     // booked edits, births, deaths and culled germs (diffusion only moves).
     std::array<long double, 257> after{}; std::uint64_t germ_cells = 0;
-    const auto& now = world.state();
-    germs_of(now, [&](std::size_t, const PassiveQuantities& passives) {
+    germs_of(false, [&](std::size_t, const PassiveQuantities& passives) {
         for (const auto& q : passives)
             if (const auto identity = plain_passive_identity(q.identity); biology::disease_identity(identity)) after[identity] += q.quantity;
         ++germ_cells;
@@ -4779,13 +4779,21 @@ void run_frame(std::uint64_t ticket,double seconds,std::uint64_t frames,const ch
             // exactly as a batch of their own, so the order of every edit and
             // of the handling is that of one-by-one application.
             for (std::size_t at = 0; at < batch.size();) {
+                constexpr std::string_view mass_refusal = "Game transfer mass is unrepresentable";
                 std::span<const MacFluidTransfer> singly;
+                bool refused_injection = false;
                 try {
                     auto result = external_transfers(std::move(world),batch.subspan(at), MacFluidTransferTopology::occupied_mixture,true);
                     world = std::move(result.world);
                     parcels.insert(parcels.end(), result.parcels.begin(), result.parcels.end());
                     at += result.parcels.size();
-                    if (at < batch.size()) { singly = batch.subspan(at, 1); ++at; ++transfer_refused; }
+                    if (at < batch.size()) {
+                        // A short prefix from with_fluid_transfers_until_refused
+                        // identifies exactly this refusal. Retrying the same
+                        // injection would throw before changing the world.
+                        refused_injection = true;
+                        singly = batch.subspan(at, 1); ++at; ++transfer_refused;
+                    }
                 } catch (const std::exception&) {
                     // Any other failure, one by one from here: an edit too
                     // small to change its cell in binary64 (a few nanograms on
@@ -4795,12 +4803,14 @@ void run_frame(std::uint64_t ticket,double seconds,std::uint64_t frames,const ch
                 }
                 for (const auto& e : singly) {
                     std::string failure;
-                    try {
-                        auto one = external_transfers(std::move(world),std::span(&e, 1), MacFluidTransferTopology::occupied_mixture);
-                        world = std::move(one.world); parcels.push_back(one.parcels.front()); continue;
-                    } catch (const std::exception& single) { failure = single.what(); }
+                    if (!refused_injection) {
+                        try {
+                            auto one = external_transfers(std::move(world),std::span(&e, 1), MacFluidTransferTopology::occupied_mixture);
+                            world = std::move(one.world); parcels.push_back(one.parcels.front()); continue;
+                        } catch (const std::exception& single) { failure = single.what(); }
+                    }
                     if (e.inject && world.settings().numerical_kernel == MacNumericalKernel::game &&
-                        failure == "Game transfer mass is unrepresentable") {
+                        (refused_injection || failure == mass_refusal)) {
                         // A precise source keeps a sub-ULP remainder when this
                         // cell cannot represent it. Another cell in the same
                         // permitted source neighbourhood may accept it exactly.
@@ -4834,7 +4844,7 @@ void run_frame(std::uint64_t ticket,double seconds,std::uint64_t frames,const ch
                             try {
                                 auto one = external_transfers(std::move(world),std::span(&candidate, 1), MacFluidTransferTopology::occupied_mixture);
                                 world = std::move(one.world); parcels.push_back(one.parcels.front()); placed = true; break;
-                            } catch (const std::exception& error) { all_mass_refusals=all_mass_refusals && std::string_view(error.what())=="Game transfer mass is unrepresentable"; }
+                            } catch (const std::exception& error) { all_mass_refusals=all_mass_refusals && std::string_view(error.what())==mass_refusal; }
                         }
                         if (placed) continue;
                         const bool durable=job_tokens.contains(static_cast<std::size_t>(plan->source-transfers.data()));
@@ -4937,6 +4947,7 @@ void run_frame(std::uint64_t ticket,double seconds,std::uint64_t frames,const ch
                             captured?"saved":"failed",static_cast<unsigned long long>(s.status.completed_frames+1),path);
                         std::fflush(stderr);
                     }
+                    if (refused_injection) failure = mass_refusal;
                     throw std::runtime_error(failure + where + ")");
                 }
             }
@@ -5124,8 +5135,9 @@ void run_frame(std::uint64_t ticket,double seconds,std::uint64_t frames,const ch
                 const auto previous_world=world;const auto previous=previous_world.game_activity();
                 auto census=world.with_game_activity(touched,actors);
                 const auto next_census=census.game_activity();
-                const bool same_actors=std::equal(previous.begin(),previous.end(),next_census.begin(),[](const auto& a,const auto& b){return a.actors==b.actors;});
-                if(!flush_only || !same_actors || std::any_of(touched.begin(),touched.end(),[](auto value){return value!=0;}))world=std::move(census);
+                if(!flush_only || std::any_of(touched.begin(),touched.end(),[](auto value){return value!=0;}) ||
+                    !std::equal(previous.begin(),previous.end(),next_census.begin(),[](const auto& a,const auto& b){return a.actors==b.actors;}))
+                    world=std::move(census);
                 step("activity clocks");
                 if(adaptive) {
                     if(s.biology_pending_s.empty())s.biology_pending_s.assign(touched.size(),0);
