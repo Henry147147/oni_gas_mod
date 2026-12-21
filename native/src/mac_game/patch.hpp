@@ -34,7 +34,7 @@ class PatchTransport {
   const Topology *topology;
   struct Face {
     bool x;
-    std::size_t index;
+    mac_kernel::Index index; // At most twice the kernel's one million cells.
     double q;
   };
   using Inventory = std::vector<std::pair<std::uint32_t, double>>;
@@ -175,19 +175,23 @@ class PatchTransport {
     auto &out = layered_storage[d];
     out.on = false;
     out.phases.clear();
-    const double qh = std::max(0., -dx[g.left_face(d)]) +
-                      std::max(0., dx[g.right_face(d)]);
-    const double qu = std::max(0., dy[g.top_face(d)]),
-                 qd = std::max(0., -dy[g.bottom_face(d)]);
-    if (!(qu > 0 || qd > 0))
+    if (inventory.size() < 2)
       return;
     bool gas = false, liquid = false;
     for (const auto &[key, value] : inventory) {
       (species[key].gas ? gas : liquid) = true;
       (void)value;
+      if (gas && liquid)
+        break;
     }
     if (!gas || !liquid)
       return;
+    const double qu = std::max(0., dy[g.top_face(d)]),
+                 qd = std::max(0., -dy[g.bottom_face(d)]);
+    if (!(qu > 0 || qd > 0))
+      return;
+    const double qh = std::max(0., -dx[g.left_face(d)]) +
+                      std::max(0., dx[g.right_face(d)]);
     Eos eos;
     const double V = held(d);
     if (try_evaluate_selected(
@@ -514,7 +518,8 @@ public:
             }
             const auto lev = std::max(level[left[f]], level[right[f]]);
             into[lev].push_back(
-                {x, f, std::ldexp(q[f], -static_cast<int>(lev))});
+                {x, static_cast<k::Index>(f),
+                 lev == 0 ? q[f] : std::ldexp(q[f], -static_cast<int>(lev))});
           }
       };
       const auto y0 = g.block_row_begin(block);
@@ -534,7 +539,6 @@ public:
     // Capacities only. Tick zero visits every scheduled face, so subsequent
     // active/affected/dual lists are subsets, and every logical dual entry
     // is assigned before use.
-    auto &active = active_scratch;
     auto &vertical_donors = vertical_donors_scratch;
     auto &affected = affected_scratch;
     auto &dual_faces = dual_faces_scratch;
@@ -561,12 +565,13 @@ public:
         level_start[n + 1] = level_start[n] + groups[levels[n]].size();
       const auto for_faces = [&](std::size_t first, std::size_t end, const auto &visit) {
         std::size_t n = 0;
-        while (level_start[n + 1] <= first)
-          ++n;
-        for (auto at = first; at < end; ++at) {
-          while (level_start[n + 1] <= at)
+        while (first < end) {
+          while (level_start[n + 1] <= first)
             ++n;
-          visit(groups[levels[n]][at - level_start[n]]);
+          const auto &group = groups[levels[n]];
+          const auto limit = std::min(end, level_start[n + 1]);
+          for (; first < limit; ++first)
+            visit(group[first - level_start[n]]);
         }
       };
       if (boundary)
@@ -598,10 +603,13 @@ public:
       const auto donor_of = [&](const Face &face) {
         return face.q > 0 ? g.yl[face.index] : g.yr[face.index];
       };
+      const auto &active = level_count == 1 ? groups[levels[0]] : active_scratch;
       if (!wide) {
-        active.clear();
-        for (std::size_t n = 0; n < level_count; ++n)
-          active.insert(active.end(), groups[levels[n]].begin(), groups[levels[n]].end());
+        if (level_count > 1) {
+          active_scratch.clear();
+          for (std::size_t n = 0; n < level_count; ++n)
+            active_scratch.insert(active_scratch.end(), groups[levels[n]].begin(), groups[levels[n]].end());
+        }
         affected.clear();
         const auto affect = [&](std::size_t i) {
           if (cell_stamp[i] != stamp) {
@@ -1160,13 +1168,20 @@ public:
             std::array<std::size_t, 4> order{};
             std::size_t count = 0;
             for (const auto &[x, f] : sides)
-              if ((x ? x_stamp : y_stamp)[f] == stamp)
-                order[count++] = (x ? x_dual : y_dual)[f];
+              if ((x ? x_stamp : y_stamp)[f] == stamp) {
+                // Insert at most four sides in the dual list's order.
+                const auto index = (x ? x_dual : y_dual)[f];
+                auto at = count++;
+                while (at && order[at - 1] > index) {
+                  order[at] = order[at - 1];
+                  --at;
+                }
+                order[at] = index;
+              }
             const bool below = y_live[sides[2].second] == stamp && fy[sides[2].second] != 0,
                        above = y_live[sides[3].second] == stamp && fy[sides[3].second] != 0;
             if (count == 0 && !below && !above)
               continue;
-            std::sort(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(count));
             double energy_i = result.energy[i];
             for (std::size_t n = 0; n < count; ++n) {
               const auto &entry = dual[order[n]];
