@@ -1,6 +1,6 @@
 # Feature completion work
 
-**[Checks ahead of 1.16.2](pre-1.16.2-review.md).** Temperature edits preserve mixed fluids. The original panel and plant checks passed with Rephysicalized. Linux and the Windows game under Proton saved nine-world colonies with all five DLCs. Preparing readings took less time, with no measurable improvement across a whole tick. An intermittent industrial replay crash remains open.
+**[Checks ahead of 1.16.2](pre-1.16.2-review.md).** Temperature edits preserve mixed fluids. The original panel and plant checks passed with Rephysicalized. Linux and the Windows game under Proton saved nine-world colonies with all five DLCs. [Follow-up tests](pre-1.16.2-review.md#follow-up-on-transport-and-test-speed) matched all 12 colony fingerprints. Verification took 55% less time. Two isolated replays averaged about 1% less time per tick with slightly higher p95 times. An intermittent industrial replay crash remains open.
 
 **[Private 1.16.1 regression checks](playtest-1.16.1.md).** This follow-up covers heat in small mixed gas packets, filtered Zombie Spores, Wheezewort removal, callback rebinding, Bionic tank credits and ordinary Electrobank explosions. The public version remains 1.15.4.
 

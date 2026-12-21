@@ -1,6 +1,7 @@
 # Mixed-fluid and performance checks ahead of 1.16.2
 
-The game code at `af7af35` and test update at `12638f9` are on `main`.
+The initial checks used game code at `af7af35` and test update `12638f9`.
+The [follow-up](#follow-up-on-transport-and-test-speed) covers `39d6c9e`.
 These development checks used ONI 766861. The latest public build is
 [1.15.4](playtest-1.15.4.md).
 The [private 1.16.1 checks](playtest-1.16.1.md) used the public native
@@ -171,3 +172,113 @@ folders and files are `clock-v7-sandbox`, `base3`, `v7-2`, `v7-menu`,
 `before`, `after`, `paired-*`, `compact-*`, `stress-*`, `asan-*`,
 `tsan*`, `as-final-*`, `as-count-*`, `save-fix.log` and `full.log`.
 Game saves and private captures stay outside version control.
+
+## Follow-up on transport and test speed
+
+When only one group of faces is active, local transport reads it directly.
+Each face uses the kernel's 32-bit index. Single-phase donors skip
+the two-phase allocation work. A cell's four sides still contribute in the
+same order. The colony backend skips redundant reading lookups and mass
+retries and finds germ cells during the opening carrier scan. It retains
+the independent final audit. The pipe heat hook reuses the buffers for up
+to 4,096 rows. Larger scans still replay every contact and discard their
+oversized storage afterwards.
+
+The [hook tests](../tools/ColonyConduitHookTests/PipeContactScratchTests.cs)
+exercise 4,098 rows, shared bodies, failed batches, stale finalizers, reset
+and failed restoration. The [runner tests](../tools/tests/test_local_build.py)
+cover the scheduling and build dependencies. The [comparison tests](../tools/tests/test_compare_mac.py)
+reject missing tests, changed arguments, differing output and identical
+failures in both builds.
+
+On this host the verification phase of `tools/build.py` took 242.10 s at
+`2394ecf` and 109.76 s with the new scheduling, a 54.7% reduction. The two
+runs used the same native binaries, updated managed sources and tests,
+the same installed game and `CTEST_PARALLEL_LEVEL=8`. Both passed all 96
+native tests, ran 658 Python tests with four skips and emitted the same
+946 lines beginning with `PASS`. The comparison excludes CMake compilation.
+Other work ran on the other CPU half. The new run used more CPU time
+(822 versus 752 user seconds) and higher peak memory as measured by
+GNU time (1,578,816 versus 1,241,324 KiB).
+
+The [paired comparison](performance-acceptance.md#faster-local-verification)
+ran 65 checks from each of two clean Linux builds, including the Python
+Maxwell–Stefan wrapper. All matched in 253.02 s. Only the oracle's two
+wall times were ignored. Both builds used GCC 15.2, Release without IPO
+and `-O3 -g1 -fno-omit-frame-pointer -Wno-error=array-bounds -DNDEBUG`.
+The warning exception allowed GCC to compile the old four-entry sort.
+The candidate built without that warning. The separate production build
+kept IPO and the project's usual warning policy. It passed all 96 native
+tests, the managed tests and 658 of 662 Python tests. The four Windows
+checks were skipped on Linux.
+
+GCC's incremental LTO cache gave byte-identical executables on this host.
+Repeated links of the same game-kernel test fell from 15.01 s to 2.74 s.
+After the actual `oni_colony.cpp` edit, linking the colony benchmark took
+11.48 s with the cache versus 11.66 s without. The build defaults are
+unchanged.
+
+The Linux player repeated the combined check with Rephysicalized and
+both reported settings. It also ran `mixed-pipe-cold` and
+`mixed-pipe-thermal` immediately before the sandbox test. All 39 checks
+passed. The five-gas mixture
+lost 48,763.52 J to its cold pipe and the two-gas mixture gained
+90,674.75 J from its hot pipe. Both reached their expected equilibrium.
+The same game save restored at frame 1,606. The harness verified the
+return to the menu, a second load and the re-encoded owner state.
+
+At `39d6c9e` all twelve `tools/colony_speed.py --regression` cases matched
+their reference fingerprints and passed the mass and energy checks. These
+runs shared the machine with other verification. Use them to identify
+expensive cases. In the November 17 replay the slowest region had 15,377
+cells and averaged 31.68 attempts for 24.87 accepted intervals per tick.
+The corresponding Spaced Out! region had only 1,553 cells and needed 59.58
+attempts for 51.10 intervals. Pressure and transport still account for most
+of the time in each region. Computing each pressure face product once in
+the cached solver gave no consistent improvement and was discarded.
+
+The Windows build passed 97 native tests under Wine, the managed hook
+tests and 3,099 contract checks against build 766861. The Windows game
+under Proton generated nine worlds with all five gameplay DLCs active.
+It passed 35 checks in `dlc-fluid-readers`, `mixed-conduction-panel`,
+`mixed-pipe-trace-contact` and `windows-contact`. The pipe test recorded
+1,780 timed contacts with zero exclusions, carrier mismatches or
+unsettled contacts. The saved file matched the harness digest. A run on
+Windows itself remains outstanding.
+
+### Isolated replay timings
+
+The production benchmarks at `2394ecf` and `39d6c9e` ran in baseline,
+candidate, candidate, baseline order. Each run reserved both CPU halves
+and used CPUs 12–23, twelve workers and `MA_COLONY_STAGE_LOG=1`. The
+November 22 case used the same 300 ticks and settings as above. Spaced
+Out! used the first 155 ticks of `spacedout-full`, including ten warmup
+ticks, and the recorded settings. Times are milliseconds per tick.
+Transport is for the single most expensive region. The two cases ended
+at `d3253b7832e9bcae` and `6e2c1ab0dfa9ebb9` on every run.
+
+| Capture and run | Ledger and projection | Transport | Mean replay | p95 replay |
+| --- | ---: | ---: | ---: | ---: |
+| Nov 22 baseline 1 | 4.329 | 3.501 | 66.508 | 79.203 |
+| Nov 22 candidate 1 | 3.935 | 3.124 | 65.316 | 81.988 |
+| Nov 22 candidate 2 | 3.872 | 3.114 | 65.837 | 79.851 |
+| Nov 22 baseline 2 | 4.280 | 3.321 | 66.156 | 80.062 |
+| Spaced Out! baseline 1 | 3.322 | 28.847 | 114.343 | 139.961 |
+| Spaced Out! candidate 1 | 2.980 | 28.601 | 113.427 | 146.535 |
+| Spaced Out! candidate 2 | 3.112 | 29.289 | 115.388 | 147.279 |
+| Spaced Out! baseline 2 | 3.374 | 29.879 | 116.546 | 146.661 |
+
+Across the two runs per version, mean replay time fell 1.1% for the
+November 22 capture and 0.9% for Spaced Out! Ledger and projection time fell 9.3% and
+9.0%. The mean of the runs' p95 times rose 1.6% and 2.5%. These short
+runs show a repeatable saving in preparing cell readings. The total tick
+improvement is small, and the results do not establish smoother frame
+times or sustained 3× play. The comparison does not measure the managed
+pipe hook's effect on game speed.
+
+Local logs and results are in `artifacts/performance/dec20-speed/`.
+Use `verify-old`, `verify-new`, `full-final`, `mac-compare`, `lto-test`,
+`lto-change`, `real-speed`, `real-reload`, `regression`, `paired-*`,
+`space-pair-*` and `win-speed`. The Windows build record is under
+`artifacts/acceptance/39d6c9e/`. Only the Windows build step of the patch
+tier was selected.
