@@ -295,6 +295,18 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(command[command.index("--gpu-display") + 1], ":99", step.name)
             self.assertIn("--output", command)
 
+    def test_only_new_linux_and_moono_colonies_request_verified_exit(self):
+        for step in suite.plan("release", platforms=("linux", "windows", "moono")):
+            if step.kind == "build":
+                continue
+            cmd = suite.describe(step)["command"]
+            expected = step.kind in ("batch", "asteroid") or (
+                step.kind == "run" and "colony-owner" in cmd and "--long-run" not in cmd)
+            self.assertEqual("--verified-exit" in cmd, expected, step.name)
+            if expected:
+                self.assertEqual(cmd[:3], [str(suite.GAME_SLOT), "low", "--verified-exit"])
+                self.assertEqual(cmd[4:6], ["tools/oni_headless.py", "run"])
+
     def test_linux_commands_keep_the_driver_arguments(self):
         steps = {s.name: s for s in suite.plan("release")}
         package, out = Path("/p"), Path("/o")
@@ -669,7 +681,7 @@ class GuardTests(unittest.TestCase):
         layout.runs.mkdir(parents=True)
         (layout.runs / "linux-b1").mkdir()
         run = suite.Suite.__new__(suite.Suite)
-        run.layout, run.revision = layout, REVISION
+        run.layout, run.revision, run.runner_revision = layout, REVISION, REVISION
         step = next(s for s in suite.plan("quick") if s.name == "linux-b1")
         with mock.patch.object(suite, "verify_source"), mock.patch.object(suite, "verify_package", return_value={"files": {}}):
             with self.assertRaises(suite.Refused):

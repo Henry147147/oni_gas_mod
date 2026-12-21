@@ -259,6 +259,47 @@ acceptance summary is in
 `artifacts/acceptance/b8d7b94/runs/settings-geometry-v4/summary.json`.
 
 <a id="game-free-speed-check-2026-11-16"></a>
+## Waiting between games
+
+Each game takes the same exclusive game slot and CPU lock as before. For
+fresh Linux and Moono colonies, the acceptance suite requests
+`tools/game_slot.sh low --verified-exit`. The launcher must complete
+successfully, write a fresh passing result and exit normally. The harness
+session must match the output folder. The player’s process group must be
+gone and the same private Steam client must have tracked and then removed
+the game. The wrapper checks those conditions throughout a five-second
+quiet period with the game slot still locked.
+
+The existing 90-second delay applies to ambiguous or missing evidence,
+failures, Proton, menu and load checks, long runs and ordinary unflagged
+commands. A log rotation or an extra Steam launch triggers that delay.
+The wrapper returns the original command’s exit status. No test shares
+a game process with another, and all inputs and acceptance criteria
+stay the same. The step log records when the shorter wait was used.
+
+### Continuing after a launcher change
+
+For a full release run, create `pause-after-step` in the tag's output
+directory. Once the builds finish, the runner consumes the marker between
+games and exits with code 75. Keep the printed summary digest. A new
+launcher must be committed and pushed before continuing. Run the same
+command with the original package revision, tag, platform selection and
+the printed digest.
+
+```sh
+python3 tools/acceptance_suite.py run "$PACKAGE_REVISION" --tier release \
+  --platform all --keep-going --tag "$TAG" --resume-summary-sha256 "$DIGEST"
+```
+
+The runner checks the saved prefix, result files, frozen save and package
+hashes, and compares the plan, game commands and validators across revisions.
+Only launcher code, its tests and this document can differ. The original
+summary is preserved beside the new one. The `continuations` list records
+the revision boundary and the digest of each previous summary. A changed
+game or package, a failed or skipped step, or any output from a pending
+game requires separate investigation. Continuation never replaces an
+existing game result.
+
 ## Patch regression
 
 Run the patch tier on the current installed build for feedback between releases.

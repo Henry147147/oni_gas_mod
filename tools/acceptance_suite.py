@@ -902,7 +902,11 @@ def windows_command(step: Step, package: Path, output: Path, infra: Infra, sourc
 
 
 def slot(command: list[str]) -> list[str]:
-    return [str(GAME_SLOT), "low", *command]
+    # Only fresh colony scenarios get the shorter post-exit wait. All load,
+    # menu, timed and Proton runs keep the original game slot behavior.
+    verify = (command[1:3] == ["tools/oni_headless.py", "run"] and "--mode" in command
+              and command[command.index("--mode") + 1] == "colony-owner" and "--long-run" not in command)
+    return [str(GAME_SLOT), "low", *(["--verified-exit"] if verify else []), *command]
 
 
 # ---------------------------------------------------------------- checks
@@ -1395,6 +1399,7 @@ class Suite:
     def __init__(self, revision: str, tier: str, platforms: tuple[str, ...], layout: Layout, infra: Infra,
                  steps: list[Step], keep_going: bool):
         self.revision, self.tier, self.platforms = revision, tier, platforms
+        self.runner_revision = revision
         self.layout, self.infra, self.steps, self.keep_going = layout, infra, steps, keep_going
         self.records: dict[str, dict] = {}
         self.packages: dict[str, dict] = {}
@@ -1431,12 +1436,20 @@ class Suite:
         return record
 
     def run(self) -> int:
-        self.layout.runs.mkdir(parents=True)
+        self.layout.runs.mkdir(parents=True, exist_ok=bool(self.records))
         self.save()
         stopped = False
         for step in self.steps:
+            if step.name in self.records:
+                continue  # Verified, contiguous prefix from an explicit continuation.
             if stopped:
                 break
+            pause = self.layout.runs / "pause-after-step"
+            if self.tier == "release" and step.kind != "build" and self.records and pause.is_file():
+                pause.unlink()
+                print(f"[acceptance] Paused before {step.name}. Resume with --tag {self.layout.tag} "
+                      f"--resume-summary-sha256 {sha256(self.layout.summary)}", flush=True)
+                return 75
             missing = [dep for dep in step.deps if self.records.get(dep, {}).get("status") != "passed"]
             if missing:
                 self.record(step, "skipped", reason="dependency did not pass in this tag: " + ", ".join(missing))
@@ -1485,7 +1498,7 @@ class Suite:
                 "package", "manifest_sha256", "file_count", "zip_sha256", "imports", "imports_system_only",
                 "commands", "passed", "reused_verified_package")}
             return checks, {"build": self.packages[step.platform]}
-        verify_source(self.layout, self.revision)
+        verify_source(self.layout, self.runner_revision)
         package = self.layout.windows_package if step.platform == "windows" else self.layout.linux_package
         manifest = verify_package(package, self.revision)
         output = self.layout.runs / step.name
@@ -2019,6 +2032,8 @@ def parser() -> argparse.ArgumentParser:
         if name == "run":
             command.add_argument("revision", help="A pushed commit on origin/main")
             command.add_argument("--tag", help="New run label (default: the next free <tier>-vN)")
+            command.add_argument("--resume-summary-sha256", metavar="SHA256",
+                                 help="Continue an interrupted release tag after checking its exact saved summary and inputs")
             command.add_argument("--keep-going", action="store_true", help="Run every step even after a failure")
             command.add_argument("--no-fetch", action="store_true", help="Check against the current origin/main")
         command.add_argument("--tier", choices=TIERS, default="quick")
@@ -2095,7 +2110,10 @@ def main(argv: list[str] | None = None) -> int:
     if not re.fullmatch(r"[A-Za-z0-9_-]+", tag):
         raise SystemExit("unsafe tag")
     layout = Layout(base, tag)
-    if layout.runs.exists():
+    if args.resume_summary_sha256 is not None:
+        if not args.tag or args.tier != "release" or args.only:
+            raise Refused("Continuation requires --tier release, the original --tag and the full platform plan")
+    elif layout.runs.exists():
         raise Refused(f"Refusing to reuse {layout.runs}")
     needed = [("linux game", infra.linux_game)] if "linux" in platforms or "moono" in platforms else []
     if "moono" in platforms:
@@ -2106,9 +2124,17 @@ def main(argv: list[str] | None = None) -> int:
     for name, path in needed:
         if not path.exists():
             raise Refused(f"Missing {name}: {path}")
-    prepare_source(layout, revision)
+    runner = resolve_revision("HEAD", fetch=False) if args.resume_summary_sha256 is not None else revision
+    prepare_source(layout, runner)
+    suite = Suite(revision, args.tier, platforms, layout, infra, steps, args.keep_going)
+    if args.resume_summary_sha256 is not None:
+        import acceptance_resume
+        try:
+            acceptance_resume.restore(suite, args.resume_summary_sha256, runner, sys.modules[__name__])
+        except (ValueError, OSError, KeyError, TypeError) as error:
+            raise Refused(f"Cannot continue this run: {error}") from error
     print(f"[acceptance] {revision} tier {args.tier} tag {tag}: {len(steps)} steps; summary {layout.summary}", flush=True)
-    return Suite(revision, args.tier, platforms, layout, infra, steps, args.keep_going).run()
+    return suite.run()
 
 
 if __name__ == "__main__":
