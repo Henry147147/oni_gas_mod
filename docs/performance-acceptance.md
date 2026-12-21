@@ -318,6 +318,30 @@ a test compares them with the driver's scenario list. Sustained player speed sti
 a live colony measurement. Historical-build qualification runs separately.
 
 <a id="moono"></a>
+### Faster local verification
+
+`python3 tools/build.py` runs CTest, Python and independent managed checks
+together after the native build. It still writes the caloric fixtures before
+their readers start. Builds sharing the Core or ONI projects run in sequence,
+and contract generation waits for the Python checks that use GameContract.
+Set `CTEST_PARALLEL_LEVEL` to control native concurrency. The default is at
+most eight native jobs, with the existing CTest default for sanitizer builds.
+
+To compare solver revisions, prepare two clean build directories in this
+checkout with the same configuration. Build all the registered MAC targets
+in both. Run the comparison from the checkout root.
+
+```sh
+tools/run_locked.sh high python3 tools/compare_mac.py OLD_BUILD NEW_BUILD -j 8
+```
+
+The two builds share the eight jobs. The runner checks the registrations,
+passes through worker settings and timeouts, and requires successful exits
+and identical stdout and stderr. It ignores only the oracle's `ref_ms` and
+`prod_ms` wall times. The Python Maxwell–Stefan check is included. The
+registered coarse gates run with their usual arguments. The long gates
+remain separate.
+
 ### With and without Moono
 
 The user asked on 2026-11-26 to "double the testing to cover with and without moono"
