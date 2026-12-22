@@ -1,16 +1,19 @@
 # DLC compatibility controls
 
+The [1.16.2 Workshop release](playtest-1.16.2.md) accepts any combination of
+Spaced Out!, Frosty, Bionic, Prehistoric and Aquatic. No DLC is required.
+Keep the same gameplay packs enabled when reloading a save.
+
 See the [private 1.16.1 regression checks](playtest-1.16.1.md) for the
 follow-up tests of Bionic tank overflow, emergency refills and ordinary
 Electrobank explosions.
 
 ## Private 1.16.0 playtest
 
-The Workshop version 1.15.4 covers the base game and Spaced Out!. The
-development build also accepts Frosty, Bionic, Prehistoric and Aquatic.
-Start a new colony with your chosen gameplay packs. Keep those packs
-enabled for reloads. Existing vanilla colonies continue with ONI's own
-simulation. The mod still refuses unknown gameplay packs.
+Workshop version 1.15.4 covered the base game and Spaced Out!. The
+1.16.0 development build added Frosty, Bionic, Prehistoric and Aquatic.
+Existing vanilla colonies continue with ONI's own simulation. The mod
+still refuses unknown gameplay packs.
 
 ONI build 766861 was unchanged when Steam installed the four gameplay packs
 and two cosmetic packs on December 20. The private Linux and Windows

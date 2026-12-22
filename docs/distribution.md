@@ -190,9 +190,9 @@ Each refusal is shown in the game in plain words, and is also logged:
   process; any other copy installs nothing. The dialog names both folders and
   which one to delete: it keeps a Workshop copy over a Dev or Local one,
   otherwise the copy that loaded first.
-- **Gameplay packs.** The 1.15.4 Workshop package supports the base game
-  and Spaced Out!. The private 1.16.0 build also admits Frosty, Bionic,
-  Prehistoric and Aquatic, individually and together. Cosmetics are allowed.
+- **Gameplay packs.** The [1.16.2 Workshop package](playtest-1.16.2.md)
+  supports the base game and any combination of Spaced Out!, Frosty, Bionic,
+  Prehistoric and Aquatic. Cosmetics are allowed.
   When a future gameplay pack is active, the menu names the unknown content.
   A new colony keeps ONI's simulation. Attempts to load a Mixed Atmospheres
   save through Load or Resume stop at the menu and leave the save unchanged.

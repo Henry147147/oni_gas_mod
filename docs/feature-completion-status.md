@@ -1,14 +1,16 @@
 # Feature completion work
 
+**[1.16.2 is live](playtest-1.16.2.md).** Steam's public download matched the tested release at `e510f5d`. This version adds Frosty, Bionic, Prehistoric and Aquatic with or without Spaced Out!. Linux loaded a 1.15.4 colony twice and saved it. The Windows game under Proton passed 39 checks with all five packs and eight companion mods. Under Proton, load Mixed Atmospheres before Rephysicalized.
+
 **[Crash and companion mod checks](pre-1.16.2-review.md#paused-heat-and-companion-mods).** Paused cleanup now leaves rejected heat queued for a later tick. Late Rephysicalized deliveries return to their original cell. The original release run passed 185 of 188 steps. All three missed Moono batches passed separately. Host memory errors make these results provisional.
 
 **[Checks ahead of 1.16.2](pre-1.16.2-review.md).** Temperature edits preserve mixed fluids. The original panel and plant checks passed with Rephysicalized. Linux and the Windows game under Proton saved nine-world colonies with all five DLCs. [Follow-up tests](pre-1.16.2-review.md#follow-up-on-transport-and-test-speed) matched all 12 colony fingerprints. Verification took 55% less time. Two isolated replays averaged about 1% less time per tick with slightly higher p95 times. An intermittent industrial replay crash remains open.
 
-**[Private 1.16.1 regression checks](playtest-1.16.1.md).** This follow-up covers heat in small mixed gas packets, filtered Zombie Spores, Wheezewort removal, callback rebinding, Bionic tank credits and ordinary Electrobank explosions. The public version remains 1.15.4.
+**[Private 1.16.1 regression checks](playtest-1.16.1.md).** This follow-up covers heat in small mixed gas packets, filtered Zombie Spores, Wheezewort removal, callback rebinding, Bionic tank credits and ordinary Electrobank explosions. The public version at the time was 1.15.4.
 
 **[Private 1.16.0 DLC work](dlc-compatibility.md).** Development builds admit Frosty, Bionic, Prehistoric and Aquatic with or without Spaced Out!. The Bionic refill chore can take oxygen from mixed air. Terra and Aquatic passed save and menu reload checks. Ceres and Prehistoric passed new-colony and save checks. The private ZIPs use the 1.15.4 native libraries. [More pack-specific checks](ownership-coverage.md#gameplay-packs) remain open.
 
-**[1.15.4 is live](playtest-1.15.4.md).** The December 20 update fixes a Conduction Panel crash with mixed liquid and stops Wheezeworts duplicating gas when a colony loads during an exhale. It uses the 1.15.2 native libraries. Steam's download matched the release folder file for file.
+**[1.15.4 Workshop hotfix](playtest-1.15.4.md).** The December 20 update fixes a Conduction Panel crash with mixed liquid and stops Wheezeworts duplicating gas when a colony loads during an exhale. It uses the 1.15.2 native libraries. Steam's download matched the release folder file for file.
 
 **[1.15.3 performance candidate](playtest-1.15.3.md).** On the November 22 colony at current defaults, simulation ticks took 14% less time on four cores and about 6% less on twelve. The Windows game under Proton with the original save settings advanced 7.2% faster while frame rate fell from 51 to 48 FPS. The private package preserves solver arithmetic and the save format. An [industrial replay crash and a separate state mismatch](playtest-1.15.3.md#patch-checks-and-open-issues) remain unexplained.
 
@@ -513,7 +515,7 @@ playtest deferrals remain recorded until their own controls pass.
 | [Active continuation](mixed-pipes.md) | Pending activity requests now wait for supported actor startup, bind transactionally and survive zero-time flushes. Base-game paused resave and second cold file readback retain the full owner image and deliver the saved packet once with no released callback. Still compare identical future inputs and complete owner, pipe/scheduling and particle states after source, cold and menu loads; broader first-resumed-frame differences remain failures. |
 | [Game-profile accuracy](base-game-floor.md) | Establish the frozen initial fields and independent timing truths for F3 and F4, including solid heat exchange. Run the unchanged floor comparisons. The accepted 0.703 J storage residual does not waive F4 or other accuracy bounds. |
 | [Strong-flow accuracy](../native/MAC_STRONG_FLOW.md) | The 1.11.0 production kernel passes the fixed collision-refinement and separation-velocity tests. The separately recorded [gravity, free-surface, multiphase and vacuum gates](../native/MAC_GATES.md) already pass; preserve them. Game-profile floor results do not substitute for the strong-flow gate. |
-| [DLC gameplay](dlc-compatibility.md) | First release: base game and Spaced Out!. Multi-asteroid ownership, rocket interiors, ports, flight, retirement, teleporters and cargo pass targeted controls; verify generation, gameplay and persistence for both selections on both operating systems. Colonies with Frosty, Bionic, Prehistoric or Aquatic active must stay on ONI's simulation with a notice. Those packs (bionic oxygen, aquatic systems) follow later; their content is not installed here. |
+| [DLC gameplay](dlc-compatibility.md) | 1.16.2 admits all 32 selections. Continue testing world generation, gameplay and persistence on both operating systems. See the [remaining pack interactions](ownership-coverage.md#gameplay-packs). |
 | [Starting air and progression](starting-air.md) | Nitrogen removed, default CO₂ opt-out, live switch, Advanced controls and finite starting oxylite reserve. Prove representative starts reach sustainable life support and endgame without developer intervention. |
 | [Mixture presentation](mixture-presentation.md) | Finish exact container coverage and the required real-game hover, detail, overlay and contrast checks on both operating systems. Prove the 100,000-cell publication and allocation requirements as well as functional display. |
 | [Performance](performance-acceptance.md#requested-3-release-goal-2026-10-28) | Latest release goal: sustained actual 3× with smooth input, camera and menus on the user's PC in representative base-game and Spaced Out! colonies. Fixed active-cell/duplicant, memory, disturbance-recovery and presentation bounds remain unchanged; current smaller-colony measurements do not certify them. Features may be removed for speed only by the user's choice. |
@@ -550,6 +552,6 @@ Out! through ordinary player paths and unchanged physical checks.
 | Compatibility/distribution | Ubuntu 22.04-compatible native build and game checks, Windows cross-build/Wine/Proton prechecks, reproducible mod-only folder, negative admission controls, retargeting, tested mod-compatibility policy and accurate player/minimum-hardware docs | Windows install/update behavior and hardware evidence; licence selection and separate Workshop upload authorization |
 
 Proton pretests the Windows player on Linux; it does not certify Windows OS
-behavior or the user's performance. Other gameplay packs remain outside this
-first release and must be refused cleanly. The harness also needs the long-run changes in
+behavior or the user's performance. Unknown gameplay packs must still be
+refused cleanly. The harness also needs the long-run changes in
 [performance acceptance](performance-acceptance.md#measurement-and-test-harness-first).

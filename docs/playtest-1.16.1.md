@@ -1,7 +1,7 @@
 # Private 1.16.1 regression checks
 
-The [Workshop hotfix](playtest-1.15.4.md) is still live. These are follow-up
-checks on the [private build with DLC support](dlc-compatibility.md).
+These follow-up checks on the [private build with DLC support](dlc-compatibility.md)
+ran while [1.15.4](playtest-1.15.4.md) was on the Workshop.
 The game runs use ONI 766861 and the released 1.15.4 native libraries.
 The reporter's colony was unavailable. Each reproduction starts with a
 controlled setup in a new colony or a test of the managed inventory.

@@ -10,7 +10,7 @@ Plan sustainable oxygen production early. CO₂ still displaces oxygen, so an ox
 
 Other mods can push air through the solver: since 1.13.0 a mod can put a fan's force on a tile face through a small public interface, and the gas then moves, piles up and stalls as the physics says. [Face forces](docs/face-forces.md) describes it; [Mixed Atmospheres: Fans](../oni_fan_mod) is the first mod built on it. Since 1.14.0 the mod runs beside other mods that patch the game methods it uses, and with [Rephysicalized](docs/colony-owner.md#other-mods-rephysicalized), whose oxygen intake it adapts. Since 1.15.0 it also runs under [Moono](docs/game-update-resilience.md#moono), the replacement player that runs the game on .NET. Version 1.15.2 was tested with Moono v2026.12.10.01 on Linux and with its Windows player under Proton.
 
-[Mixed Atmospheres 1.15.4](docs/playtest-1.15.4.md) supports ONI builds 744825, 763796, 764025, 764961, 766087 and 766861 on Windows x64 and Linux x64. It applies to new base-game and Spaced Out! colonies. Keep the other gameplay packs disabled. Existing vanilla saves keep their vanilla simulation. The Windows player was tested under Proton. [Get Realistic Gas Physics on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842047795).
+[Mixed Atmospheres 1.16.2](docs/playtest-1.16.2.md) supports ONI builds 744825, 763796, 764025, 764961, 766087 and 766861 on Windows x64 and Linux x64. Start a new colony with any combination of Spaced Out!, Frosty, Bionic, Prehistoric and Aquatic. No DLC is required. Existing vanilla saves keep their vanilla simulation. The Windows player was tested under Proton. [Get Realistic Gas Physics on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842047795).
 
 ![Mixed Atmospheres gameplay during development](docs/images/mixed-atmospheres-gameplay.png)
 
@@ -24,7 +24,7 @@ Settings open from the Mods row or the status panel. **Gameplay** contains the C
 
 Watch [a colony in motion](docs/images/mixed-atmospheres-gameplay.mp4) and [its mixture overlay](docs/images/mixed-atmospheres-composition.mp4).
 
-The [private 1.16.0 playtest](docs/dlc-compatibility.md) adds Frosty, Bionic, Prehistoric and Aquatic with or without Spaced Out!. Start a new colony and keep your gameplay packs enabled for reloads. The [earlier Windows guide](docs/spaced-out-private-playtest.md) covers Spaced Out! alone.
+Back up existing colonies before updating and keep the [same gameplay packs](docs/dlc-compatibility.md) enabled when reloading a save. If you play under Proton with Rephysicalized, put **Mixed Atmospheres above Rephysicalized** in the Mods list and restart ONI.
 
 After playing, please send your Player.log from `%USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\Player.log`.
 

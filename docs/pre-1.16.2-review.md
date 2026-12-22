@@ -2,8 +2,8 @@
 
 The initial checks used game code at `af7af35` and test update `12638f9`.
 The [follow-up](#follow-up-on-transport-and-test-speed) covers `39d6c9e`.
-These development checks used ONI 766861. The latest public build is
-[1.15.4](playtest-1.15.4.md).
+These development checks used ONI 766861 while
+[1.15.4](playtest-1.15.4.md) was public. See the [1.16.2 release checks](playtest-1.16.2.md).
 The [private 1.16.1 checks](playtest-1.16.1.md) used the public native
 libraries. This review exercises the development native backend.
 
