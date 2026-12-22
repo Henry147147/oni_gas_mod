@@ -214,6 +214,8 @@ Requirements
 - No DLC is required. You can enable Spaced Out!, Frosty, Bionic, Prehistoric
   and Aquatic in any combination. Cosmetic packs can stay enabled.
   Keep the same gameplay packs enabled when loading the colony.
+- If you run the Windows game under Proton with Rephysicalized, put
+  Mixed Atmospheres above Rephysicalized in the Mods list before restarting.
 
 Using it
 1. Enable Mixed Atmospheres in Mods and restart when ONI asks.
