@@ -500,14 +500,36 @@ class ProtonExitAbortTests(unittest.TestCase):
     ABORT = "wine: Call from 00006FFFFFFA4E48 to unimplemented function UIAutomationCore.DLL.UiaDisconnectAllProviders, aborting"
     LOG = "Game.OnApplicationQuit()\n[Physics::Module] Cleanup current backend.\nInput System module state changed to: Shutdown.\n\n"
 
-    def accepted(self, proton_log, player_log):
+    WARNING = "[00:01:01.376] [6] [WARNING] 00:01:01 KleiAccount: Max Retries (3) reached. Disabling KleiAccount..."
+
+    def accepted(self, proton_log, player_log, player_exit=1):
         with tempfile.TemporaryDirectory() as tmp:
             if proton_log is not None:
                 (Path(tmp) / "steam-457140.log").write_text(proton_log)
-            return runner.proton_exit_abort(Path(tmp), player_log)
+            return runner.proton_exit_abort(Path(tmp), player_log, player_exit)
 
     def test_known_abort_after_complete_shutdown_is_recognised(self):
         self.assertTrue(self.accepted("ALSA lib noise\n" + self.ABORT + "\n", self.LOG))
+
+    def test_single_offline_warning_after_shutdown(self):
+        log = self.LOG.rstrip() + "\n" + self.WARNING + "\n"
+        self.assertTrue(self.accepted(self.ABORT, log))
+        self.assertTrue(self.accepted(self.ABORT, log.replace("\n", "\r\n")))
+        self.assertFalse(self.accepted(self.ABORT, log, 139))
+        self.assertFalse(self.accepted(None, log))
+        self.assertFalse(self.accepted(self.ABORT + "\n" + self.ABORT.replace("DLL.", "DLL.Other"), log))
+        self.assertFalse(self.accepted(self.ABORT.replace("UIAutomationCore", "OtherUIAutomationCore"), log))
+        self.assertFalse(self.accepted(self.ABORT, "Game.OnApplicationQuit()\n" + self.WARNING))
+
+    def test_other_trailing_output_still_fails(self):
+        for tail in (self.WARNING + "\n" + self.WARNING, "NullReferenceException\n" + self.WARNING,
+                     self.WARNING + "\nNullReferenceException", self.WARNING + " more",
+                     self.WARNING.replace("WARNING", "ERROR"), self.WARNING.replace("(3)", "(4)"),
+                     self.WARNING.replace("KleiAccount: Max Retries (3) reached. Disabling KleiAccount...",
+                                          "KleiAccount: Exception (retrying in 64 seconds): One or more errors occurred."),
+                     self.WARNING.replace("00:01:01.", "00:01:02."), self.WARNING.split("] ")[-1]):
+            with self.subTest(tail=tail):
+                self.assertFalse(self.accepted(self.ABORT, self.LOG + tail + "\n"))
 
     def test_anything_else_keeps_the_failed_exit(self):
         self.assertFalse(self.accepted(None, self.LOG), "no Proton log")

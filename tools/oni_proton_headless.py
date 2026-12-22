@@ -13,6 +13,7 @@ import json
 import math
 import os
 from pathlib import Path, PureWindowsPath
+import re
 import secrets
 import shutil
 import struct
@@ -35,18 +36,26 @@ BASE_GAME_DISABLED_DLC = common.oni_dlc.DLC_IDS
 # The one Wine gap accepted at the player's exit (see proton_exit_abort).
 WINE_EXIT_ABORT = "UIAutomationCore.DLL.UiaDisconnectAllProviders"
 UNITY_SHUTDOWN_COMPLETE = "Input System module state changed to: Shutdown."
+# A single asynchronous offline-account warning can land just after shutdown.
+# Match the whole Unity log line, never an exception or its stack trace.
+OFFLINE_RETRY_LIMIT = re.compile(
+    r"\[(?P<clock>(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9])\.[0-9]{3}\] "
+    r"\[[0-9]+\] \[WARNING\] (?P=clock) KleiAccount: Max Retries \(3\) reached\. Disabling KleiAccount\.\.\."
+)
 
 
-def proton_exit_abort(output: Path, log: str) -> bool:
-    """True when the player's non-zero exit is Wine aborting on the one known
-    unimplemented function, after Unity logged the end of its shutdown: every
-    "unimplemented function" line of the Proton log names it, and nothing
-    follows the shutdown line in Player.log but blank lines."""
+def proton_exit_abort(output: Path, log: str, player_exit: int = 1) -> bool:
+    """Recognise Wine's known abort only after Unity completed shutdown."""
     aborts = [line for file in sorted(output.glob("steam-*.log"))
               for line in file.read_text(errors="replace").splitlines() if "to unimplemented function" in line]
-    tail = log.rstrip().rsplit("\n", 1)[-1].strip()
-    return bool(aborts) and all(line.rstrip().endswith(WINE_EXIT_ABORT + ", aborting") for line in aborts) \
-        and tail == UNITY_SHUTDOWN_COMPLETE
+    if not aborts or not all(line.rstrip().endswith("to unimplemented function " + WINE_EXIT_ABORT + ", aborting")
+                             for line in aborts):
+        return False
+    before, _, tail = log.rstrip("\r\n").rpartition("\n")
+    if tail.strip() == UNITY_SHUTDOWN_COMPLETE:
+        return True
+    return (player_exit == 1 and OFFLINE_RETRY_LIMIT.fullmatch(tail) is not None
+            and before.rstrip("\r\n").rsplit("\n", 1)[-1] == UNITY_SHUTDOWN_COMPLETE)
 
 
 def base_game_preferences(profile: Path) -> None:
@@ -556,8 +565,11 @@ def playtest(args, state: Path, session: dict) -> int:
         # shutdown. Windows has the function. Recorded, never hidden.
         result["raw_player_exit_code"] = player_exit
         result["proton_exit_abort"] = None
-        if player_exit not in (None, 0) and proton_exit_abort(output, log):
+        if player_exit not in (None, 0) and proton_exit_abort(output, log, player_exit):
             result["proton_exit_abort"] = WINE_EXIT_ABORT
+            tail = log.rstrip("\r\n").rsplit("\n", 1)[-1]
+            if OFFLINE_RETRY_LIMIT.fullmatch(tail):
+                result["proton_exit_warning"] = tail
             player_exit = 0
         result["completion_to_player_exit_seconds"] = time.monotonic()-completion_seen if completion_seen is not None and player_exit is not None else None
         result["quit_from_menu_requested"] = getattr(args,"quit_from_menu",False)

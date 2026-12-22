@@ -317,6 +317,17 @@ python3 tools/acceptance_suite.py run HEAD --tier patch --keep-going
 | Linux player | The original terrain/heat/phase/freeze-melt/door batch and the mixed-pipe colony/storage-ledger/throughput batch. |
 | Windows player under Proton | A hash-checked copy of the original meteor-edge playtest save must restore at frame 101524, advance at least 300 frames, save, and verify a second load through the main menu. The Windows package also runs its Wine native tests during the build. |
 
+The [known Wine exit](playtest-1.10.1.md#the-windows-players-exit-code-under-proton)
+requires Unity's final shutdown marker and only the missing
+`UIAutomationCore.DLL.UiaDisconnectAllProviders` function. With raw exit
+code 1, the runner also allows a single timestamped warning from the
+offline account thread immediately after shutdown. Its message must be
+`KleiAccount: Max Retries (3) reached. Disabling KleiAccount...`.
+The result preserves the original exit code, the Wine function and the
+full warning in `proton_exit_warning`. Other trailing messages, including
+account exceptions or a second warning, still fail. The game, simulation
+and save checks run as usual.
+
 On game build 764025, the first complete patch run (`9fa1e45`,
 `patch-v1`) passed in **30 min 15 s** on the private Linux host with existing
 compiler build directories and fresh packages. Standalone checks and benchmarks
