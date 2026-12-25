@@ -50,6 +50,14 @@ namespace MixedAtmospheres.Oni
         internal static float Shown(PipeInventory inventory,float capacity){var mass=(float)inventory.Mass;return mass>capacity?capacity:mass;}
         // The room a target shows ONI: ConduitContents.GetEffectiveCapacity.
         internal static float Room(PipeInventory target,float capacity){var room=capacity-Shown(target,capacity);return room>0?room:0;}
+        // Pumps and filters must stop when ONI shows a full outlet. Once it
+        // opens, transfer against exact room, including constituents too
+        // small to be represented by a native packet on their own.
+        internal static (PipeInventory Source,PipeInventory Target,PipeInventory Parcel) ToOutlet(
+            PipeInventory source,PipeInventory target,double requested,float capacity,Func<int,PipeMaterial> material,
+            int? only=null,bool excluding=false)=>
+            Room(target,capacity)>0 ? PipeInventory.Transfer(source,target,requested,capacity,material,only,excluding)
+                                    : (source,target,PipeInventory.Empty);
         // Whether a move of `amount` takes the whole source.
         internal static bool Whole(float amount,PipeInventory source,PipeInventory target,float capacity)=>
             amount>0&&amount==Shown(source,capacity)&&WithinBound(target.Joined(source),capacity);

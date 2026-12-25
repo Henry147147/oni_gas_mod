@@ -12,8 +12,8 @@ using MixedAtmospheres.Oni.Tests.Review1;
 // review counterexample is shown failing on the rule it was found on.
 internal static class PipeMoveTests
 {
-    private static readonly PipeMaterial Oxygen = new(1, 1005, 0), Methane = new(2, 2191, 0), Co2 = new(3, 846, 0), Water = new(4, 4179, 0);
-    private static PipeMaterial Material(int id) => id switch { 1 => Oxygen, 2 => Methane, 3 => Co2, 4 => Water, _ => throw new ArgumentException() };
+    private static readonly PipeMaterial Oxygen = new(1, 1005, 0), Methane = new(2, 2191, 0), Co2 = new(3, 846, 0), Water = new(4, 4179, 0), Chlorine = new(5, 480, 0);
+    private static PipeMaterial Material(int id) => id switch { 1 => Oxygen, 2 => Methane, 3 => Co2, 4 => Water, 5 => Chlorine, _ => throw new ArgumentException() };
     private static void Check(bool ok, string why) { if (!ok) throw new Exception(why); }
     private const float Gas = 1f, Liquid = 10f;
 
@@ -31,10 +31,10 @@ internal static class PipeMoveTests
         var move = PipeMoves.Move(source, target, accepted, capacity, Material);
         return (move.Source, move.Target, move.Parcel, accepted);
     }
-    // The filter of 1.10.2 and this revision (ColonyConduits.TransferSelected).
+    // The filter (ColonyConduits.TransferSelected).
     private static (PipeInventory Input, PipeInventory Output) Filter(PipeInventory input, PipeInventory output, float capacity, int species, bool excluding)
     {
-        var moved = PipeInventory.Transfer(input, output, capacity, capacity, Material, species, excluding);
+        var moved = PipeMoves.ToOutlet(input, output, capacity, capacity, Material, species, excluding);
         return (moved.Source, moved.Target);
     }
 
@@ -68,7 +68,7 @@ internal static class PipeMoveTests
     private static double Germs(PipeInventory inventory, int id) { foreach (var g in inventory.Germs) if (g.Id == id) return g.Mass; return 0; }
     private static void Conserved(PipeInventory before, params PipeInventory[] after)
     {
-        foreach (var id in new[] { 1, 2, 3, 4 })
+        foreach (var id in new[] { 1, 2, 3, 4, 5 })
         {
             var left = before.Parts.ToArray().Where(p => p.Id == id).Select(p => p.Amount).Aggregate(PipeAmount.Zero, (a, b) => a.Plus(b));
             var right = after.SelectMany(s => s.Parts.ToArray()).Where(p => p.Id == id).Select(p => p.Amount).Aggregate(PipeAmount.Zero, (a, b) => a.Plus(b));
@@ -92,11 +92,31 @@ internal static class PipeMoveTests
 
     internal static void Run()
     {
-        FirstReview(); SecondReview();
+        FirstReview(); SecondReview(); TraceFilter();
         Property(Gas, 20260120); Property(Liquid, 20260121);
         Lines(Gas, 77); Lines(Liquid, 78);
         Worst(Gas); Worst(Liquid);
         Liveness(Gas, 91); Liveness(Liquid, 92);
+    }
+
+    private static void TraceFilter()
+    {
+        // Two pump deliveries leave a few micrograms of exact room behind
+        // the 1 kg ONI packet. No pump or filter may feed that outlet again
+        // until it drains. The other outlet must still pass the oxygen.
+        var full = PipeInventory.Single(Chlorine, .9f, 300).Joined(PipeInventory.Single(Chlorine, .1f, 300));
+        Check(full.Mass < Gas && PipeMoves.Room(full, Gas) == 0, "expected a rounded-full chlorine outlet");
+        var input = PipeInventory.Single(Oxygen, .5, 300, 2, 100).Joined(PipeInventory.Single(Chlorine, 1e-12, 300));
+        var pump = PipeMoves.ToOutlet(input, full, double.MaxValue, Gas, Material);
+        Check(pump.Parcel.Count == 0 && ReferenceEquals(input, pump.Source), "pump fed an outlet already showing 1 kg");
+        var (held, blocked) = Filter(input, full, Gas, Chlorine.Id, false);
+        Check(ReferenceEquals(blocked, full), "filter fed trace chlorine into a full outlet");
+        var (trace, passed) = Filter(held, PipeInventory.Empty, Gas, Chlorine.Id, true);
+        Check(passed.Count == 1 && passed.SpeciesMass(Oxygen.Id) == .5, "a blocked trace stopped the other outlet");
+        var (empty, chlorine) = Filter(trace, PipeInventory.Empty, Gas, Chlorine.Id, false);
+        Check(empty.Count == 0 && chlorine.SpeciesMass(Chlorine.Id) == 1e-12, "trace did not leave when the outlet opened");
+        Conserved(input.Joined(full), passed, chlorine, blocked);
+        Console.WriteLine("PASS pump and filter refuse a rounded-full outlet, pass the other gas and release trace chlorine on reopening");
     }
 
     private static void FirstReview()

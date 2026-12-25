@@ -161,6 +161,10 @@ internal static class Program
             AccessTools.Field(cellType,"Inventory").SetValue(owned,full);
             pumpRuntime.GetMethod("ProjectPipe",flags)!.Invoke(null,new object[]{flow,0});
             Check(dispenser.blocked&&!dispenser.empty,"Inactive full pump status was not invalidated by an outlet publication.");
+            var roundedFull=inventoryType.GetMethod("Single",flags)!.Invoke(null,new object[]{material,(double).9f+.1f,300.0,0,0.0})!;
+            AccessTools.Field(cellType,"Inventory").SetValue(owned,roundedFull);
+            pumpRuntime.GetMethod("ProjectPipe",flags)!.Invoke(null,new object[]{flow,0});
+            Check(dispenser.blocked&&!dispenser.empty,"An outlet showing a full packet still asked the pump to dispense.");
             AccessTools.Field(cellType,"Inventory").SetValue(owned,inventory);
             pumpRuntime.GetMethod("ProjectPipe",flags)!.Invoke(null,new object[]{flow,0});
             Check(!dispenser.blocked&&!dispenser.empty,"Opening outlet room retained stale blocked state.");

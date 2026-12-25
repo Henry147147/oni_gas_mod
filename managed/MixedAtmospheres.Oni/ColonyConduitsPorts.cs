@@ -205,7 +205,7 @@ namespace MixedAtmospheres.Oni
                 // accepted native job by restoring its source inventory.
                 if(!Jobs.Values.Any(p=>ReferenceEquals(p.Job.Reserved,reservation)))
                 {
-                    var remaining=ColonyConduits.ReceivePortBuffer(flow,pipeCell,reservation);
+                    var remaining=ColonyConduits.ReceivePortBuffer(flow,pipeCell,reservation,rollback:true);
                     if(remaining.Count>0)Buffers.Add(nextLocal++,new Buffer(flow.conduitType==ConduitType.Gas?(byte)1:(byte)2,pipeCell,remaining));
                 }
                 throw;

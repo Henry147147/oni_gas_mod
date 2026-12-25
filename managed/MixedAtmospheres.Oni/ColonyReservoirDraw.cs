@@ -22,16 +22,18 @@ namespace MixedAtmospheres.Oni
             }
             if(!(accepted>0)||!(total>0))return takes;
             if(float.IsInfinity(accepted))throw new ArgumentOutOfRangeException(nameof(accepted));
-            var share=Math.Min(1.0,accepted/total);double given=0;
+            // The outlet checks the exact sum of these float masses. Even a
+            // double can round away a trace before the bulk gas is drawn.
+            var share=Math.Min(1.0,accepted/total);var room=new PipeAmount(accepted);
             for(var i=0;i<takes.Length;++i)
             {
                 var wanted=share>=1?masses[i]:Math.Min(masses[i],masses[i]*share);
-                wanted=Math.Min(wanted,accepted-given);
+                wanted=Math.Min(wanted,room.Value);
                 if(!(wanted>0))continue;
                 var take=(float)wanted;
-                if(take>wanted)take=BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(take)-1);
+                if(take>wanted||room.CompareTo(take)<0)take=BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(take)-1);
                 if(!(take>0))continue;
-                takes[i]=take;given+=take;
+                takes[i]=take;room=room.Minus(new PipeAmount(take));
             }
             return takes;
         }

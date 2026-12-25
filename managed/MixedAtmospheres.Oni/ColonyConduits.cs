@@ -319,13 +319,13 @@ namespace MixedAtmospheres.Oni
         internal static bool Carries(SimHashes element)=>NativeIndices.ContainsKey(element);
         internal static SimHashes ElementHash(int ordinal)=>NativeElements[ordinal];
         internal static bool HasRoom(ConduitFlow flow,int cell)=>TryRead(flow,cell,out var inventory)&&flow.HasConduit(cell)&&
-            inventory.Total.Minus(new PipeAmount(Flows[flow].Capacity)).Sign<0;
+            PipeMoves.Room(inventory,Flows[flow].Capacity)>0;
         internal static PipeInventory TransferSelected(ConduitFlow flow,int source,int target,int selected,bool excluding=false,double maximum=double.MaxValue)
         {
             if(!Owns(flow,source)||!Owns(flow,target)||source==target||!flow.HasConduit(source)||!flow.HasConduit(target))return PipeInventory.Empty;
             SyncNative(flow,source);SyncNative(flow,target);
             var from=Ensure(flow,source);var to=Ensure(flow,target);
-            var moved=PipeInventory.Transfer(from.Inventory,to.Inventory,Math.Min(maximum,(double)Flows[flow].Capacity),Flows[flow].Capacity,MaterialLookup,selected,excluding);
+            var moved=PipeMoves.ToOutlet(from.Inventory,to.Inventory,Math.Min(maximum,(double)Flows[flow].Capacity),Flows[flow].Capacity,MaterialLookup,selected,excluding);
             from.Inventory=moved.Source;to.Inventory=moved.Target;
             if(moved.Parcel.Count>0){Publish(flow,source,MassPublication.Removed);Publish(flow,target,(float)moved.Parcel.Mass>0?MassPublication.Added:MassPublication.Staged);}
             return moved.Parcel;
@@ -369,11 +369,14 @@ namespace MixedAtmospheres.Oni
             SyncNative(flow,cell);var source=Ensure(flow,cell);var split=source.Inventory.Split(maximum,MaterialLookup,species);
             parcel=split.Parcel;return new PreparedPortChange(flow,cell,source,split.Remaining,true);
         }
-        internal static PipeInventory ReceivePortBuffer(ConduitFlow flow,int cell,PipeInventory buffer)
+        internal static PipeInventory ReceivePortBuffer(ConduitFlow flow,int cell,PipeInventory buffer,bool rollback=false)
         {
             if(!Owns(flow,cell)||!flow.HasConduit(cell))return buffer;
             SyncNative(flow,cell);var target=Ensure(flow,cell);
-            var moved=PipeInventory.Transfer(buffer,target.Inventory,double.MaxValue,Flows[flow].Capacity,MaterialLookup);
+            // Returning a reservation restores the exact room it came from,
+            // even if taking it out never changed the displayed mass.
+            var moved=rollback ? PipeInventory.Transfer(buffer,target.Inventory,double.MaxValue,Flows[flow].Capacity,MaterialLookup)
+                               : PipeMoves.ToOutlet(buffer,target.Inventory,double.MaxValue,Flows[flow].Capacity,MaterialLookup);
             target.Inventory=moved.Target;if(moved.Parcel.Count>0)Publish(flow,cell,MassPublication.Added);return moved.Source;
         }
         // Machine ports: the synced authoritative cell, the float mass a
