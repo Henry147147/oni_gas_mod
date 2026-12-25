@@ -30,6 +30,7 @@ internal static class Program
             ("details injection runs before single vanilla Commit", DetailsContract),
             ("unknown IL contracts reject explicitly", RejectUnknownContracts),
             ("complete inspection retains trace mass and partial pressure", FullTrace),
+            ("tile hover and selection emphasize only element names", TileNames),
             ("hover lists every non-trace gas without a top-N limit", HoverAllNonTrace),
             ("hover excludes traces while retaining their warnings and full details", CompactContaminant),
             ("hover uses the shared trace threshold including its exact boundary", HoverTraceBoundary),
@@ -463,6 +464,28 @@ internal static class Program
         Check(reading.IsBreathable && text.Contains("Breathable"), "Safe mixture lacks explicit status.");
         var vacuum = MixtureInspection.FormatState(model.Describe(FluidInventory.Empty, 1));
         Check(vacuum.Contains("Vacuum / no atmosphere") && vacuum.Contains("temperature unavailable"), "Vacuum was assigned a normal temperature or safe status.");
+    }
+
+    private static void TileNames()
+    {
+        var (catalog, model) = Model();
+        var reading = model.Describe(catalog.CreateInventory(new Dictionary<string, double>
+        { ["oxygen"] = .3, ["nitrogen"] = .8, ["chlorine"] = 1e-8, ["water"] = 100 }, 300), 1);
+        string Plain(string line) => line.Replace("<b><size=115%>", "").Replace("</size></b>", "");
+        string Bold(string name) => "<b><size=115%>" + name + "</size></b>";
+        var hover = MixtureInspection.FormatCompactComposition(reading, highlightNames: true);
+        Check(hover.Select(Plain).SequenceEqual(MixtureInspection.FormatCompactComposition(reading)),
+            "Styling changed the hover measurements or trace policy.");
+        var details = MixtureInspection.BuildDetailRows(reading, highlightNames: true);
+        Check(details.Select(row => Plain(row.Text)).SequenceEqual(MixtureInspection.BuildDetailRows(reading).Select(row => row.Text)),
+            "Styling changed the selected tile readings.");
+        foreach (var row in reading.Constituents)
+        {
+            Check(hover.Any(line => line.Contains(Bold(row.DisplayName))) == !row.IsTrace, "Visible hover name lost emphasis.");
+            var detail = details.Single(item => item.Key == "Constituent." + row.MaterialId);
+            Check(detail.Text.StartsWith(Bold(row.DisplayName), StringComparison.Ordinal) && !detail.Tooltip.Contains("<size="),
+                "Selected element needs a large bold name and a plain tooltip, including traces.");
+        }
     }
 
     private static void DetailRows()

@@ -251,7 +251,16 @@ namespace MixedAtmospheres.Oni
                 (ExactReadings ? " (" + Number(pressure) + " Pa)" : "");
         }
 
-        public static IReadOnlyList<string> FormatCompactComposition(MixturePresentation reading)
+        // Apply TextMesh Pro markup only to tile labels. Diagnostics and
+        // plain-text consumers continue to receive the original names.
+        private const string NameStart = "<b><size=115%>", NameEnd = "</size></b>";
+        private static string ElementName(string name, bool highlight) =>
+            highlight ? NameStart + name + NameEnd : name;
+
+        public static IReadOnlyList<string> FormatCompactComposition(MixturePresentation reading) =>
+            FormatCompactComposition(reading, false);
+
+        internal static IReadOnlyList<string> FormatCompactComposition(MixturePresentation reading, bool highlightNames)
         {
             if (reading == null) throw new ArgumentNullException(nameof(reading));
             var result = new List<string>();
@@ -261,11 +270,11 @@ namespace MixedAtmospheres.Oni
             // hazardous traces omitted from this contents list.
             foreach (var row in reading.GasConstituents)
                 if (!row.IsTrace && !Submerged(reading))
-                    result.Add(row.DisplayName + " " + Percent(row) + " by moles" + (row.IsContaminant ? " — toxic" : ""));
+                    result.Add(ElementName(row.DisplayName, highlightNames) + " " + Percent(row) + " by moles" + (row.IsContaminant ? " — toxic" : ""));
             // Traces are left out without a hint line (user decision 2026-11-08);
             // selecting the cell still lists every constituent.
             if (ShowsLiquid(reading))
-                result.Add("Liquid volume " + Number(100 * reading.LiquidVolumeFraction) + "%" + LiquidNames(reading));
+                result.Add("Liquid volume " + Number(100 * reading.LiquidVolumeFraction) + "%" + LiquidNames(reading, highlightNames));
             return result.AsReadOnly();
         }
 
@@ -296,7 +305,7 @@ namespace MixedAtmospheres.Oni
             return text.ToString();
         }
 
-        internal static IReadOnlyList<MixtureInspectionDetailRow> BuildDetailRows(MixturePresentation reading)
+        internal static IReadOnlyList<MixtureInspectionDetailRow> BuildDetailRows(MixturePresentation reading, bool highlightNames = false)
         {
             var rows = new List<MixtureInspectionDetailRow>
             {
@@ -317,7 +326,7 @@ namespace MixedAtmospheres.Oni
             rows.Add(new MixtureInspectionDetailRow("Composition", "Constituents · mole % · mass · mol · partial pressure"));
             foreach (var row in reading.Constituents)
             {
-                var name = row.DisplayName + (row.IsTrace ? " (trace)" : "") + (row.IsContaminant ? " · toxic" : "");
+                var name = ElementName(row.DisplayName, highlightNames) + (row.IsTrace ? " (trace)" : "") + (row.IsContaminant ? " · toxic" : "");
                 var details = row.GasMoleFraction.HasValue ? Percent(row) + " by moles" : "Liquid constituent";
                 details += " · " + (ExactReadings ? row.MassTextKg + " · " + row.MolesText : Amount(row.MassKg, row, " kg") + " · " + Amount(row.Moles, row, " mol"));
                 var pressure = row.PartialPressurePa.HasValue ? "Partial pressure " +
@@ -349,14 +358,15 @@ namespace MixedAtmospheres.Oni
             if (Submerged(reading)) { var plus = header.IndexOf(" + ", StringComparison.Ordinal); if (plus > 0) header = header.Substring(0, plus); }
             drawer.DrawText(header.ToUpperInvariant(), card.Styles_Title.Standard);
             Line(drawer, card, FormatState(reading, true));
-            var composition = FormatCompactComposition(reading);
+            var composition = FormatCompactComposition(reading, highlightNames: true);
             foreach (var line in composition) Line(drawer, card, line);
             if (cellGermReader?.Invoke(cell) is string germs) Line(drawer, card, germs);
             if (ShowBreathingPassed && reading.Warnings.Count == 0 && reading.IsBreathable) Line(drawer, card, "Breathing checks passed");
             if (!Submerged(reading)) foreach (var warning in reading.Warnings) Line(drawer, card, warning, true);
             drawer.EndShadowBar();
             Interlocked.Increment(ref hoverDraws);
-            CellHoverObserver?.Invoke(cell, reading, composition, selected);
+            CellHoverObserver?.Invoke(cell, reading, composition.Select(line =>
+                line.Replace(NameStart, "").Replace(NameEnd, "")).ToArray(), selected);
             return true;
         }
 
@@ -389,7 +399,7 @@ namespace MixedAtmospheres.Oni
                 // Replace the selected CELL's dominant-material description;
                 // other selected objects retain their ordinary description.
                 panel.SetLabel("Description", FormatHeader(cell), "Read-only completed-frame mixture inventory.");
-                AddReadingDetails(panel, "MixedAtmospheres.Cell", cell);
+                AddReadingDetails(panel, "MixedAtmospheres.Cell", cell, highlightNames: true);
                 if (cellGermReader?.Invoke(selection.SelectedCell) is string germs)
                     panel.SetLabel("MixedAtmospheres.Cell.Germs", germs, "Every disease the cell's fluid carries (the grid shows the most numerous).");
                 Interlocked.Increment(ref detailsDraws);
@@ -449,9 +459,9 @@ namespace MixedAtmospheres.Oni
 
         private static void MoveDetailToFirst(DetailLabel detail) => detail.transform.SetAsFirstSibling();
 
-        private static IReadOnlyList<MixtureInspectionDetailRow> AddReadingDetails(CollapsibleDetailContentPanel panel, string prefix, MixturePresentation reading)
+        private static IReadOnlyList<MixtureInspectionDetailRow> AddReadingDetails(CollapsibleDetailContentPanel panel, string prefix, MixturePresentation reading, bool highlightNames = false)
         {
-            var rows = BuildDetailRows(reading);
+            var rows = BuildDetailRows(reading, highlightNames);
             foreach (var row in rows) panel.SetLabel(prefix + "." + row.Key, row.Text, row.Tooltip);
             var labels = panel.Content.GetComponentsInChildren<DetailLabel>(true);
             // SetLabel reuses prior objects without reordering them. A warning
@@ -776,10 +786,10 @@ namespace MixedAtmospheres.Oni
             return (fraction < 1 && text == "100" ? "<100" : fraction > 0 && text == "0" ? "<0.001" : text) + "%";
         }
         // The liquids a cell holds, for the hover card's liquid volume line.
-        private static string LiquidNames(MixturePresentation reading)
+        private static string LiquidNames(MixturePresentation reading, bool highlightNames)
         {
             var names = reading.Constituents.Where(row => row.Phase == NativeMatterPhase.Liquid && row.MassKg > 0)
-                .OrderByDescending(row => row.MassKg).Select(row => row.DisplayName).ToArray();
+                .OrderByDescending(row => row.MassKg).Select(row => ElementName(row.DisplayName, highlightNames)).ToArray();
             return names.Length == 0 ? "" : " (" + string.Join(", ", names) + ")";
         }
         private static void Line(HoverTextDrawer drawer, SelectToolHoverTextCard card, string text, bool warning = false)
