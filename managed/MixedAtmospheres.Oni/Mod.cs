@@ -116,6 +116,8 @@ namespace MixedAtmospheres.Oni
         // difference. Probing loads only this mod's own library and changes nothing.
         private static ModAdmission.GameRefusal? NativeBuildRefusal(string modDirectory, int build)
         {
+            var missing = NativeLibraryBootstrap.IncompleteNativeFile(modDirectory, GameBuildCheck.Platform == "windows-x64");
+            if (missing != null) return ModAdmission.Installation(missing + " is missing or empty");
             if (!NativeLibraryBootstrap.ObserverAvailable(modDirectory)) return null;
             var managed = Path.GetDirectoryName(typeof(Sim).Assembly.Location) ?? throw new InvalidOperationException("Cannot locate the loaded game assembly.");
             var game = Directory.GetParent(managed)?.Parent?.FullName ?? throw new InvalidOperationException("Cannot locate the loaded game's root.");

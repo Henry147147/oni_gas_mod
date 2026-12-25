@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Engine-free refusal decisions (docs/game-update-resilience.md#refusals). -->
+    <Compile Include="../../managed/MixedAtmospheres.Oni/NativeLibraryBootstrap.cs" Link="NativeLibraryBootstrap.cs" />
     <Compile Include="../../managed/MixedAtmospheres.Oni/ModAdmission.cs" Link="ModAdmission.cs" />
     <Compile Include="../../managed/MixedAtmospheres.Oni/ColonyDlcSelection.cs" Link="ColonyDlcSelection.cs" />
     <!-- Moono's background save: the wait before a save is read (docs/game-update-resilience.md#moono). -->

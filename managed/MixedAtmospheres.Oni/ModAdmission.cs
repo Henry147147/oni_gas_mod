@@ -287,7 +287,8 @@ namespace MixedAtmospheres.Oni
         {
             Kind = "the mod's installation is incomplete",
             Notice = "Mixed Atmospheres is not active" + Host + " because its own files are incomplete or come from two versions (" + reason + "). The game is not out of date.\n\n" +
-                "Unsubscribe from the mod and subscribe again, or replace a copy you installed by hand, then restart the game. If this notice stays, " + Report() +
+                "Close the game and let Steam finish downloading. For a stuck update, try Force Update in your mod manager. " +
+                "Unsubscribe from the mod and subscribe again if needed. For a manual install, replace the entire mod folder. Restart the game. If this notice stays, " + Report() +
                 Untouched("the mod is installed completely"),
             LoadReason = "because its installation is incomplete" + Host,
             LoadRemedy = "Reinstall Mixed Atmospheres",

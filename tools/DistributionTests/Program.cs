@@ -48,6 +48,44 @@ static class Program
         Check(load.Contains("DLC6_ID and DLC7_ID") && load.Contains("has not been changed"), load);
     }
 
+    private static void PartialUpdates()
+    {
+        var root = Directory.CreateTempSubdirectory("ma-update-");
+        try
+        {
+            foreach (var windows in new[] { false, true })
+            {
+                var folder = windows ? "native/win-x64/" : "native/linux-x64/";
+                var solver = folder + (windows ? "mixed_atmospheres.dll" : "libmixed_atmospheres.so");
+                var backend = folder + (windows ? "mixed_atmospheres_oni.dll" : "libmixed_atmospheres_oni.so");
+                var adapter = root.CreateSubdirectory(windows ? "Workshop mod" : "Workshop mod/archived_versions/744825");
+                string Missing() => NativeLibraryBootstrap.IncompleteNativeFile(adapter.FullName, windows) ?? "";
+                void Write(string name, string content = "data") => File.WriteAllText(Path.Combine(adapter.FullName, name), content);
+                Check(Missing() == solver, "missing native directory");
+                adapter.CreateSubdirectory(folder);
+                Write(solver, "");
+                Check(Missing() == solver, "empty solver");
+                Write(solver);
+                Check(Missing() == backend, "release package missing backend");
+                var refusal = ModAdmission.Installation(Missing() + " is missing or empty");
+                Check(refusal.Notice.Contains(backend) && refusal.Notice.Contains("Force Update") &&
+                    refusal.LoadRefusal.Contains("The save has not been changed."), refusal.Notice);
+                Write("colony-validation.json");
+                Check(Missing() == backend, "test request cannot turn a partial release into a probe");
+                Write("development.json");
+                Check(Missing() == "", "standalone development probe");
+                Write("native-backend-observation.json");
+                Check(Missing() == backend, "probe requesting backend");
+                Write(backend, "");
+                Check(Missing() == backend, "empty backend");
+                File.Delete(Path.Combine(adapter.FullName, "development.json"));
+                Write(backend);
+                Check(Missing() == "", "repaired update, no restart state cached");
+            }
+        }
+        finally { root.Delete(true); }
+    }
+
     private static void Duplicates()
     {
         var keepWorkshop = ModAdmission.DuplicateNotice("/m/Dev/MixedAtmospheres.IntegrationProbe", "Dev", "/m/Steam/123", "Steam");
@@ -475,7 +513,7 @@ static class Program
 
     private static int Main()
     {
-        Platforms(); Packs(); Duplicates(); GameRefusals(); NewerBuilds(); Catalogues(); Intakes(); SyntheticEnvelopes();
+        Platforms(); Packs(); PartialUpdates(); Duplicates(); GameRefusals(); NewerBuilds(); Catalogues(); Intakes(); SyntheticEnvelopes();
         var real = RealEnvelopes();
         var content = PreparedContent();
         Console.WriteLine(content == 0 ? "Prepared base saves: none available, skipped." : $"Prepared base saves: {content} content decisions pinned.");
