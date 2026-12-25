@@ -43,10 +43,35 @@ internal static class UiInspectionTests
         Check(typeof(KToggle).GetMethod("ClearOnClick") != null && typeof(KToggle).GetEvent("onClick") != null,
             "KToggle click callbacks changed.");
         var button = assembly.GetType("MixedAtmospheres.Oni.StatusPanelMenuButton")!;
-        var patches = button.GetNestedTypes(BindingFlags.NonPublic).SelectMany(t => t.GetCustomAttributes<HarmonyPatch>()).ToArray();
         var setupTarget = button.GetNestedType("SetupPatch", BindingFlags.NonPublic)?.GetMethod("TargetMethod", BindingFlags.NonPublic | BindingFlags.Static);
-        Check(setupTarget != null && ReferenceEquals(setupTarget.Invoke(null, null), setups[0]) && patches.Any(p => p.info.methodName == "RefreshButtons"),
+        Check(setupTarget != null && ReferenceEquals(setupTarget.Invoke(null, null), setups[0]),
             "The top-bar button patches are missing.");
+        var menu = (ManagementMenu)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ManagementMenu));
+        var vitals = new ManagementMenu.ManagementMenuToggleInfo("Vitals", "vitals", null, global::Action.NumActions, "", "");
+        AccessTools.Field(typeof(ManagementMenu), "vitalsInfo").SetValue(menu, vitals);
+        var other = new ManagementMenu.ManagementMenuToggleInfo("Atmospheres", "other_mod", null, global::Action.NumActions, "", "");
+        var items = new List<KIconToggleMenu.ToggleInfo> { other, vitals };
+        var setup = button.GetNestedType("SetupPatch", BindingFlags.NonPublic)!.GetMethod("Prefix", BindingFlags.NonPublic | BindingFlags.Static)!;
+        void Setup() => setup.Invoke(null, new object[] { menu, items });
+        Setup();
+        Check(items.Count == 3 && items[0] == other && items[2] == vitals, "Atmospheres must be inserted immediately before Vitals.");
+        var owned = items[1];
+        Setup();
+        Check(items.SequenceEqual(new[] { other, owned, vitals }), "Second Setup duplicated the Atmospheres button.");
+        items.Add(owned);
+        Setup();
+        Check(items.SequenceEqual(new[] { other, owned, vitals }), "Setup left an old duplicate in the list.");
+        var binding = owned.GetType().GetMethod("SetToggle")!;
+        Check(binding.DeclaringType == owned.GetType() && binding.GetBaseDefinition().DeclaringType == typeof(KIconToggleMenu.ToggleInfo),
+            "The panel toggle must replace ONI's screen callback when assigned.");
+        var instructions = PatchProcessor.GetOriginalInstructions(refresh!);
+        int CallIndex(string method) => instructions.FindIndex(i => i.operand is MethodInfo call && call.Name == method);
+        Check(CallIndex("add_onClick") >= 0 && CallIndex("SetToggle") > CallIndex("add_onClick"),
+            "The game no longer registers its screen callback before assigning the toggle.");
+        instructions = PatchProcessor.GetOriginalInstructions(binding);
+        Check(CallIndex("ClearOnClick") >= 0 && CallIndex("add_onClick") > CallIndex("ClearOnClick"),
+            "The panel must remove ONI's screen callback before attaching its own handler.");
+        Console.WriteLine("PASS repeated menu setup keeps one Atmospheres button beside Vitals and preserves a same-named foreign button");
         var display = assembly.GetType("MixedAtmospheres.Oni.MixtureStatusDisplay")!;
         Check(display.GetMethod("ToggleVisible", BindingFlags.NonPublic | BindingFlags.Static)?.ReturnType == typeof(bool),
             "The status panel has no visibility toggle for the top-bar button.");

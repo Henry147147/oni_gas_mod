@@ -86,51 +86,65 @@ namespace MixedAtmospheres.Oni
                 if (!(__instance is ManagementMenu menu) || __0 == null || __0.IsReadOnly) return;
                 try
                 {
-                    var button = new ManagementMenu.ManagementMenuToggleInfo(Label, "overlay_oxygen", null, global::Action.NumActions,
-                        "Show or hide the Mixed Atmospheres panel.", "MIXED ATMOSPHERES");
-                    button.getTooltipText = () =>
+                    // Other mods can call Setup again with the same list. An extra
+                    // screenless toggle left on ONI's click path throws when the
+                    // management menu looks it up in its screen dictionary.
+                    PanelButton? button = null;
+                    for (var i = __0.Count - 1; i >= 0; --i)
                     {
-                        var lines = new List<Tuple<string, TextStyleSetting>>
-                        {
-                            new Tuple<string, TextStyleSetting>(button.tooltipHeader, ToolTipScreen.Instance.defaultTooltipHeaderStyle),
-                            new Tuple<string, TextStyleSetting>(button.tooltip, ToolTipScreen.Instance.defaultTooltipBodyStyle)
-                        };
-                        if (SlowReason() is string reason) lines.Insert(1, new Tuple<string, TextStyleSetting>(reason, ToolTipScreen.Instance.defaultTooltipBodyStyle));
-                        return lines;
-                    };
+                        if (!(__0[i] is PanelButton existing)) continue;
+                        button = existing;
+                        __0.RemoveAt(i);
+                    }
                     var vitals = Traverse.Create(menu).Field("vitalsInfo").GetValue<KIconToggleMenu.ToggleInfo>();
                     var index = vitals == null ? -1 : __0.IndexOf(vitals);
-                    __0.Insert(index < 0 ? 0 : index, button);
-                    info = button; label = null; showingSlow = false; shownText = "";
+                    __0.Insert(index < 0 ? 0 : index, button ?? new PanelButton());
                 }
                 catch (Exception error) when (!(error is OutOfMemoryException)) { info = null; Warn(error); }
             }
         }
 
-        [HarmonyPatch(typeof(KIconToggleMenu), "RefreshButtons")]
-        private static class RefreshPatch
+        // Bind each actual toggle when the game assigns it. RefreshButtons can
+        // rebuild a different menu from the one most recently passed to Setup.
+        private sealed class PanelButton : ManagementMenu.ManagementMenuToggleInfo
         {
-            private static void Postfix(KIconToggleMenu __instance)
+            internal PanelButton() : base(Label, "overlay_oxygen", null, global::Action.NumActions,
+                "Show or hide the Mixed Atmospheres panel.", "MIXED ATMOSPHERES")
             {
-                if (!(__instance is ManagementMenu) || info?.toggle == null) return;
+                getTooltipText = () =>
+                {
+                    var lines = new List<Tuple<string, TextStyleSetting>>
+                    {
+                        new Tuple<string, TextStyleSetting>(tooltipHeader, ToolTipScreen.Instance.defaultTooltipHeaderStyle),
+                        new Tuple<string, TextStyleSetting>(tooltip, ToolTipScreen.Instance.defaultTooltipBodyStyle)
+                    };
+                    if (SlowReason() is string reason) lines.Insert(1, new Tuple<string, TextStyleSetting>(reason, ToolTipScreen.Instance.defaultTooltipBodyStyle));
+                    return lines;
+                };
+            }
+
+            public override void SetToggle(KToggle toggle)
+            {
+                base.SetToggle(toggle);
+                if (toggle == null) return;
                 try
                 {
-                    var toggle = info.toggle;
                     toggle.ClearOnClick();
                     toggle.group = null;
                     toggle.onClick += Clicked;
                     toggle.isOn = false;
+                    info = this; label = null; showingSlow = false; shownText = "";
                 }
                 catch (Exception error) when (!(error is OutOfMemoryException)) { Warn(error); }
             }
-        }
 
-        private static void Clicked()
-        {
-            var shown = MixtureStatusDisplay.ToggleVisible();
-            KMonoBehaviour.PlaySound(GlobalAssets.GetSound(shown ? "HUD_Click_Open" : "HUD_Click_Close"));
-            // KToggle.Click flipped its state; keep the button unhighlighted.
-            if (info?.toggle != null) info.toggle.isOn = false;
+            private void Clicked()
+            {
+                var shown = MixtureStatusDisplay.ToggleVisible();
+                KMonoBehaviour.PlaySound(GlobalAssets.GetSound(shown ? "HUD_Click_Open" : "HUD_Click_Close"));
+                // KToggle.Click flipped its state; keep the button unhighlighted.
+                if (toggle != null) toggle.isOn = false;
+            }
         }
     }
 }
