@@ -48,6 +48,8 @@ static class Program
     {
         if(args.Length==2&&args[0]=="--inspect-checkpoint")
         {CheckpointInspection.Print(args[1]);return;}
+        if(args.Length==2&&args[0]=="--benchmark-moves")
+        {CheckpointInspection.BenchmarkMoves(args[1]);return;}
         PipeEdgeTests.Run();
         PipeAmountStorageTests.Run();
         PipeMoveTests.Run();

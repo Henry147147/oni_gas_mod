@@ -92,11 +92,32 @@ internal static class PipeMoveTests
 
     internal static void Run()
     {
-        FirstReview(); SecondReview(); TraceFilter();
+        FirstReview(); SecondReview(); TraceFilter(); WholeBoundary();
         Property(Gas, 20260120); Property(Liquid, 20260121);
         Lines(Gas, 77); Lines(Liquid, 78);
         Worst(Gas); Worst(Liquid);
         Liveness(Gas, 91); Liveness(Liquid, 92);
+    }
+
+    private static void WholeBoundary()
+    {
+        // The two stored totals must give the same decision as actually
+        // merging the packets, including the last bit at the excess limit.
+        foreach (var cap in new[] { Gas, Liquid })
+        foreach (var delta in new[] { -1e-100, 0, 1e-100 })
+        {
+            var bound = PipeMoves.ExcessBound(cap);
+            var source = PipeInventory.Single(Oxygen, cap, 300)
+                .Joined(PipeInventory.Single(Methane, .875 * bound, 310));
+            var target = PipeInventory.Single(Co2, .125 * bound, 280);
+            if (delta > 0) target = target.Joined(PipeInventory.Single(Methane, delta, 310));
+            if (delta < 0) target = target.Split(-delta, Material).Remaining;
+            Check(PipeMoves.Room(target, cap) == cap, "trace outlet should show a full packet of room");
+            var combined = target.Joined(source);
+            var expected = PipeMoves.Excess(combined, cap).CompareTo(bound) <= 0;
+            Check(expected == (delta <= 0) && PipeMoves.Whole(cap, source, target, cap) == expected,
+                "whole-packet decision lost a trace at the excess limit");
+        }
     }
 
     private static void TraceFilter()

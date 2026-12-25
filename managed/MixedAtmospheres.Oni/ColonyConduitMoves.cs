@@ -45,7 +45,9 @@ namespace MixedAtmospheres.Oni
         // How far an exact cell inventory may exceed its capacity.
         internal static double ExcessBound(float capacity)=>1.25*StepBelow(capacity)+capacity*8.8817841970012523e-16; // 2^-50 of the capacity
         internal static PipeAmount Excess(PipeInventory inventory,float capacity)=>inventory.Total.Minus(new PipeAmount(capacity));
-        internal static bool WithinBound(PipeInventory inventory,float capacity)=>Excess(inventory,capacity).Minus(new PipeAmount(ExcessBound(capacity))).Sign<=0;
+        internal static bool WithinBound(PipeInventory inventory,float capacity)=>WithinBound(inventory.Total,capacity);
+        private static bool WithinBound(PipeAmount total,float capacity)=>
+            total.Minus(new PipeAmount(capacity)).Minus(new PipeAmount(ExcessBound(capacity))).Sign<=0;
         // The packet a cell shows ONI: ConduitFlow.GetContents.
         internal static float Shown(PipeInventory inventory,float capacity){var mass=(float)inventory.Mass;return mass>capacity?capacity:mass;}
         // The room a target shows ONI: ConduitContents.GetEffectiveCapacity.
@@ -58,9 +60,14 @@ namespace MixedAtmospheres.Oni
             int? only=null,bool excluding=false)=>
             Room(target,capacity)>0 ? PipeInventory.Transfer(source,target,requested,capacity,material,only,excluding)
                                     : (source,target,PipeInventory.Empty);
-        // Whether a move of `amount` takes the whole source.
+        // Accepted and Move both test the room. The inventories already hold
+        // exact totals, so only the committed move needs to join their parts,
+        // energy and germs. If the sum of two nonnegative binary64 readouts
+        // fits, the two readouts and their addition round by less than the
+        // 2^-50 allowance. Otherwise decide with every atom present.
         internal static bool Whole(float amount,PipeInventory source,PipeInventory target,float capacity)=>
-            amount>0&&amount==Shown(source,capacity)&&WithinBound(target.Joined(source),capacity);
+            amount>0&&amount==Shown(source,capacity)&&
+            (source.Mass+target.Mass<=capacity||WithinBound(target.Total.Plus(source.Total),capacity));
         // The mass ONI moves for a request (the float the native hook returns).
         internal static float Accepted(float request,PipeInventory source,PipeInventory target,float capacity)
         {

@@ -444,6 +444,45 @@ read blocked in 88 to 96 of 250 frames, a frame or two after each packet,
 open again before the next pipe tick. This does not show that no vent
 blocked in the user's colony.
 
+### Trace gas and full outlets
+
+Pumps and filters now wait when ONI shows a full pipe. For example, a gas
+pipe holding `0.9f` and `0.1f` kg shows 1 kg but has about 22 µg of exact
+room. A filter could still send chlorine there. It now holds the chlorine
+at its inlet, continues passing other gases through the free outlet and
+releases the chlorine when the selected outlet opens.
+
+The reservoir regression reproduces a separate capacity failure. A draw of
+`1e-20f` kg followed by 1 kg rounds to 1 kg in a double. The exact outlet
+check rejected that packet. The dispenser now subtracts each take from
+the exact remaining budget. The player's crash log was unavailable, so
+the tests cannot establish which equipment triggered that crash.
+
+### Whole packet benchmark
+
+For a private MACPIP01 image (section 1 of MACOLP03), run
+
+```sh
+tools/run_locked.sh high env DOTNET_TieredCompilation=0 dotnet run -c Release --project tools/ColonyConduitTests -- --benchmark-moves "$image"
+```
+
+This repeats the decision and transfer for each saved packet into an
+empty cell, then for adjacent occupied pairs with room for the whole
+packet. Each median covers seven batches of at least 50,000 moves on
+.NET 10. The test skips ONI scheduling and rendering.
+
+| Save | Target | Pairs | Before (ns/move) | After (ns/move) | Allocated bytes/move, before → after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Nov 22 | Empty | 470 | 128.2 | 23.3 | 6.5 → 0 |
+| Nov 22 | Occupied | 94 | 4048.8 | 1235.4 | 2814.8 → 541.4 |
+| Nov 25 | Empty | 556 | 133.1 | 22.8 | 5.7 → 0 |
+| Nov 25 | Occupied | 20 | 1322.7 | 251.7 | 2232.0 → 384.0 |
+
+In this paired run all four mass checksums matched. The two checks of
+whether a packet fits now use its stored mass, with an exact comparison
+near the excess limit. The committed merge counts shared constituent
+and germ identities so it can allocate the result arrays directly.
+
 ### Readers
 
 Element, germ and thermo sensors read the owned mixture (element true at or

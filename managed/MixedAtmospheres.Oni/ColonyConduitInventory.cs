@@ -650,16 +650,34 @@ namespace MixedAtmospheres.Oni
         private static float PreviousFloat(float value) => value <= 0 ? 0 : BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(value) - 1);
         private static PipePart[] Join(PipePart[] left, PipePart[] right, bool subtract)
         {
-            var output = new List<PipePart>(left.Length + right.Length); int a = 0, b = 0;
+            if (right.Length == 0) return left;
+            // Both arrays are sorted. Count shared identities so merging two
+            // packets needs only the final array. A withdrawal or germ change
+            // can cancel a part entirely, so trim those results afterwards.
+            int a = 0, b = 0, length = left.Length;
+            if (!subtract)
+            {
+                length += right.Length;
+                while (a < left.Length && b < right.Length)
+                {
+                    if (left[a].Id < right[b].Id) ++a;
+                    else if (left[a].Id > right[b].Id) ++b;
+                    else { ++a; ++b; --length; }
+                }
+                a = b = 0;
+            }
+            var output = new PipePart[length]; int count = 0;
             while (a < left.Length || b < right.Length)
             {
                 var id = a < left.Length && (b == right.Length || left[a].Id < right[b].Id) ? left[a].Id : right[b].Id;
                 var amount = a < left.Length && left[a].Id == id ? left[a++].Amount : PipeAmount.Zero;
                 if (b < right.Length && right[b].Id == id) amount = subtract ? amount.Minus(right[b++].Amount) : amount.Plus(right[b++].Amount);
                 if (amount.Sign < 0) throw new InvalidOperationException("Pipe transfer exceeds its inventory.");
-                if (amount.Sign > 0) output.Add(new PipePart(id, amount));
+                if (amount.Sign > 0) output[count++] = new PipePart(id, amount);
             }
-            return output.ToArray();
+            if (count == 0) return Array.Empty<PipePart>();
+            if (count != length) Array.Resize(ref output, count);
+            return output;
         }
         internal void Write(BinaryWriter writer)
         {
