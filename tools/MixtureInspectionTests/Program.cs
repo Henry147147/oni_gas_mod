@@ -30,6 +30,8 @@ internal static class Program
             ("details injection runs before single vanilla Commit", DetailsContract),
             ("unknown IL contracts reject explicitly", RejectUnknownContracts),
             ("complete inspection retains trace mass and partial pressure", FullTrace),
+            ("default color key and aligned columns keep all measurements", GasLayouts),
+            ("gas count limit preserves shares, warnings and liquids", GasLimit),
             ("tile hover and selection emphasize only element names", TileNames),
             ("hover lists every non-trace gas without a top-N limit", HoverAllNonTrace),
             ("hover excludes traces while retaining their warnings and full details", CompactContaminant),
@@ -467,7 +469,78 @@ internal static class Program
         Check(vacuum.Contains("Vacuum / no atmosphere") && vacuum.Contains("temperature unavailable"), "Vacuum was assigned a normal temperature or safe status.");
     }
 
+    private static void GasLayouts()
+    {
+        var (catalog, model) = Model();
+        var reading = model.Describe(catalog.CreateInventory(new Dictionary<string, double>
+        { ["oxygen"] = .3, ["nitrogen"] = .8, ["chlorine"] = 1e-8 }, 300), 1);
+        var exact = MixtureInspection.ExactReadings;
+        try
+        {
+            MixtureInspection.ExactReadings = false;
+            var hover = MixtureInspection.FormatCompactComposition(reading, true);
+            var details = MixtureInspection.BuildDetailRows(reading, true);
+            var bar = details.Single(r => r.Key == "GasBar").Text;
+            Check(hover[0] == bar && bar.Contains("#91E5FF") && bar.Contains("#7BE2CF"), "Wrong default or mismatched color key.");
+            Check(bar.Count(c => c == '-') == 48, "Composition strip width changed.");
+            Check(!hover.Any(line => line.Contains("chlorine")) && hover.Any(line => line.Contains("#91E5FF") && line.Contains("oxygen")), "Color markers or trace filter changed.");
+            var trace = details.Single(r => r.Key == "Constituent.chlorine");
+            Check(trace.Text.Contains("(trace)") && trace.Text.Contains("µg") && trace.Text.Contains(" mol") && trace.Text.Contains(" Pa") &&
+                trace.Tooltip.Contains("partial pressure") && !trace.Tooltip.Contains("<color"), "Selected trace measurements missing.");
+            MixtureInspection.SetGasDisplay("B", 0);
+            var column = MixtureInspection.BuildDetailRows(reading, true).Single(r => r.Key == "Constituent.oxygen");
+            Check(column.Text.Contains("<pos=10em>") && column.Text.Contains("<pos=15em>") && !column.Text.Contains("<color"), "Expected aligned columns.");
+            var header = MixtureInspection.BuildDetailRows(reading, true).Single(r => r.Key == "Composition");
+            Check(header.Text == "Gas<pos=10em>Mole %<pos=15em>Mass", "Column header uses different tab stops.");
+            Check(MixtureInspection.FormatCompactComposition(reading, true)[0].StartsWith("Gas<pos="), "Missing column key.");
+            MixtureInspection.ExactReadings = true;
+            var gas = reading.GasConstituents[0];
+            Check(MixtureInspection.BuildDetailRows(reading, true).Single(r => r.Key == "Constituent." + gas.MaterialId).Text.Contains(gas.MolesText), "Exact amount lost.");
+        }
+        finally { MixtureInspection.ExactReadings = exact; MixtureInspection.SetGasDisplay("C", 0); }
+    }
+
+    private static void GasLimit()
+    {
+        var (catalog, model) = Model();
+        var inventory = catalog.CreateInventory(new Dictionary<string, double>
+        { ["oxygen"] = .23, ["nitrogen"] = .77, ["chlorine"] = .0001, ["water"] = 1 }, 300);
+        var reading = model.Describe(inventory, 1);
+        try
+        {
+            foreach (var layout in new[] { "A", "B", "C" })
+            {
+                MixtureInspection.SetGasDisplay(layout, 1);
+                var hover = MixtureInspection.FormatCompactComposition(reading, true);
+                var detail = MixtureInspection.BuildDetailRows(reading, true);
+                var panel = MixtureInspection.PanelComposition(reading);
+                Check(MixtureInspection.FormatHeader(reading) == "nitrogen mixture + water", "Gas cap lost the liquid name.");
+                Check(hover.Any(line => line.Contains("nitrogen") && !line.Contains("100%")) && hover.Any(line => line.Contains("+2 more gases")) &&
+                    !hover.Any(line => line.Contains("oxygen")), "Cap lost original order or share.");
+                Check(panel.Contains("nitrogen") && !panel.Contains("oxygen") && panel.Contains("+2 more"), "Panel count differs from tile count.");
+                Check(detail.Count(r => r.Key.StartsWith("Constituent.")) == 2 && detail.Any(r => r.Key == "Constituent.water") &&
+                    detail.Any(r => r.Key == "OtherGases"), "Hidden gas rows displaced a liquid.");
+                Check(detail.Any(r => r.Key.StartsWith("Warning.") && r.Text.Contains("chlorine")), "Gas limit suppressed a warning.");
+                Check(MixtureInspection.FormatFullComposition(reading).Contains("chlorine") && MixtureInspection.BuildDetailRows(reading).Any(r => r.Key == "Constituent.oxygen"),
+                    "The UI cap affected an inventory or diagnostic.");
+            }
+            var allTrace = model.WithVisualOptions(new MixtureVisualOptions { MeaningfulGasMoleFraction = 1 }).Describe(inventory, 1);
+            MixtureInspection.SetGasDisplay("C", 0);
+            Check(MixtureInspection.FormatHeader(allTrace) == "Gas mixture + water", "Header exposed trace gases.");
+            Check(MixtureInspection.PanelComposition(allTrace) == "Trace gases only" && MixtureInspection.FormatCompactComposition(allTrace, true)[0].StartsWith("Trace gases only"),
+                "Trace-only cell lost its gas status.");
+        }
+        finally { MixtureInspection.SetGasDisplay("C", 0); }
+    }
+
     private static void TileNames()
+    {
+        MixtureInspection.SetGasDisplay("A", 0);
+        try { CheckTileNames(); }
+        finally { MixtureInspection.SetGasDisplay("C", 0); }
+    }
+
+    private static void CheckTileNames()
     {
         var (catalog, model) = Model();
         var reading = model.Describe(catalog.CreateInventory(new Dictionary<string, double>

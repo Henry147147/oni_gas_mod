@@ -299,10 +299,7 @@ namespace MixedAtmospheres.Oni
                     .OrderByDescending(value => value.MassKg).Select(value => value.DisplayName).ToArray();
                 if (liquids.Length != 0) measurement += " (" + string.Join(", ", liquids) + ")";
             }
-            composition = submerged ? "" : string.Join(" · ", reading.GasConstituents.Where(value => !value.IsTrace)
-                .Select(value => value.DisplayName + " " + (MixtureInspection.ExactReadings || !value.GasMoleFraction.HasValue ? value.MolePercentText :
-                    MixtureInspection.Friendly(100 * value.GasMoleFraction.Value) + "%")));
-            if (composition.Length == 0 && reading.TotalMassKg > 0 && !submerged) composition = reading.DisplayName;
+            composition = MixtureInspection.PanelComposition(reading);
             warning = reading.Warnings.Count == 0 || submerged ? "" : reading.Warnings[0];
         }
 

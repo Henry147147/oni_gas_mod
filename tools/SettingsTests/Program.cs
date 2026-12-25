@@ -172,6 +172,32 @@ static class Program
               SettingValues.Defaults().With("solver.traceThresholdKg", 1e-9).Experimental(SettingScope.Colony).Any() &&
               !BuiltInPresets.Find("exact")!.Values.Experimental(SettingScope.Colony).Any(), "the earlier defaults are marked experimental, or untested values are not");
         Check(!SettingValues.Defaults().With("solver.pressureIterationCap", 6400.0).Experimental(SettingScope.Colony).Any(), "higher cap marked experimental");
+        var gas = SettingCatalog.All.Where(d => d.Group == SettingCatalog.GasDisplay).ToArray();
+        Check(gas.Length == 3 && gas.All(d => d.Scope == SettingScope.Preference && !d.Advanced && !d.DevelopmentOnly),
+            "gas display settings must be live preferences");
+        Check(defaults.Choice(SettingCatalog.GasLayout) == "C" && defaults.Number(SettingCatalog.MaxGases) == 0 &&
+            defaults.Number(SettingCatalog.TraceMoleFraction) == .001, "gas display defaults");
+        foreach (var layout in new[] { "A", "B", "C" })
+        {
+            var changed = defaults.With(SettingCatalog.GasLayout, layout).With(SettingCatalog.MaxGases, 4.0)
+                .With(SettingCatalog.TraceMoleFraction, .00125).With("display.readingPrecision", "sig2");
+            Check(changed.WithGroup(SettingCatalog.GasDisplay, defaults).Equals(defaults.With("display.readingPrecision", "sig2")),
+                "reset gas display must preserve unrelated preferences");
+            Check(ColonySettingsRecord.Encode(changed).SequenceEqual(ColonySettingsRecord.Encode(defaults)) &&
+                changed.ToNative().Equals(defaults.ToNative()), "gas display changed the solver or save");
+        }
+        Throws<FormatException>(() => defaults.With(SettingCatalog.GasLayout, "D"), "unknown gas layout");
+        foreach (var invalid in new[] { -1.0, 1.5, int.MaxValue + 1.0 })
+            Throws<FormatException>(() => defaults.With(SettingCatalog.MaxGases, invalid), "invalid gas count");
+        foreach (var (input, expected) in new[] { ("0", 0.0), ("0.1", .001), ("0,125%", .00125), (" .01 % ", .0001), ("100", 1.0) })
+        {
+            Check(ModSettingsText.TryGasThreshold(input, out var fraction) && fraction == expected &&
+                (double)SettingCatalog.Get(SettingCatalog.TraceMoleFraction).Accept(fraction) == expected, "invalid UI conversion " + input);
+            Check(ModSettingsText.TryGasThreshold(ModSettingsText.GasPercent(fraction), out var back) && back == expected,
+                "gas threshold round trip " + input);
+        }
+        foreach (var invalid in new[] { "", "-1", "100.1", "NaN", "Infinity", "0.1%%", "0.1.2" })
+            Check(!ModSettingsText.TryGasThreshold(invalid, out _), "accepted invalid UI percentage " + invalid);
         var workers = SettingCatalog.Get("performance.workerThreads");
         Check(workers.Scope == SettingScope.Preference && workers.Integer && (double)workers.Default == 0 &&
               workers.Steps.SequenceEqual(Enumerable.Range(0, 257).Select(n => (double)n)), "worker preference defaults or offered counts");
@@ -240,13 +266,19 @@ static class Program
         Check(store.Load().Values.Number("display.patternContrast") == .08, "appearance contrast migrates");
         // Round trip of every value.
         var values = BuiltInPresets.Find("strict-breathing")!.Values.With("display.readingPrecision", "exact").With("keys.findFluid", "F7").With("panel.expanded", false).With("performance.workerThreads", 30.0)
-            .With(SettingCatalog.KeepStored, true).With("storage.capacity.StorageLocker", 2.5);
+            .With(SettingCatalog.KeepStored, true).With("storage.capacity.StorageLocker", 2.5)
+            .With(SettingCatalog.GasLayout, "B").With(SettingCatalog.MaxGases, 5.0).With(SettingCatalog.TraceMoleFraction, .025);
         store.Save(values, "strict-breathing");
         loaded = store.Load();
         Check(loaded.Values.Equals(values) && loaded.PresetId == "strict-breathing" && loaded.Notices.Count == 0, "config round trip");
-        var legacy = File.ReadAllText(store.ConfigPath).Replace("\"performance.workerThreads\": 30,", "");
+        var legacy = File.ReadAllText(store.ConfigPath).Replace("\"performance.workerThreads\": 30,", "")
+            .Replace("\"display.gasLayout\": \"B\",", "").Replace("\"display.maxGases\": 5,", "");
         File.WriteAllText(store.ConfigPath, legacy);
         Check(store.Load().Values.Number("performance.workerThreads") == 0, "old config did not default to physical cores");
+        var upgraded = store.Load();
+        Check(upgraded.Notices.Count == 0 && upgraded.Values.Number(SettingCatalog.TraceMoleFraction) == .025 &&
+            upgraded.Values.Number(SettingCatalog.MaxGases) == 0 && upgraded.Values.Choice(SettingCatalog.GasLayout) == "C",
+            "older config lost its saved trace threshold or received the wrong UI defaults");
         store.Save(values, "strict-breathing");
         // Unknown keys are reported, not fatal.
         var withUnknown = File.ReadAllText(store.ConfigPath).Replace("\"Colony\": {", "\"Colony\": {\n    \"solver.futureThing\": 3,");

@@ -1796,14 +1796,15 @@ class Desktop:
         self.shot(name)
         # On the pinned desktop the three leftmost Advanced tabs have flat
         # fills. Sample inside their top edges, clear of text and the pointer.
+        # Sample where the four-tab colony and five-tab development layouts overlap.
         # The selected tab must be the only one with a different background.
         pixels = subprocess.check_output([
             "ffmpeg", "-loglevel", "error", "-i", str(self.output / (name + ".png")),
-            "-vf", "format=rgb24,crop=174:1:430:350", "-frames:v", "1", "-f", "rawvideo", "-",
+            "-vf", "format=rgb24,crop=231:1:430:350", "-frames:v", "1", "-f", "rawvideo", "-",
         ])
-        colors = [pixels[x * 3:x * 3 + 3] for x in (0, 86, 173)]
+        colors = [pixels[x * 3:x * 3 + 3] for x in (0, 125, 230)]
         inactive = [color for index, color in enumerate(colors) if index != selected]
-        if len(pixels) != 174 * 3 or inactive[0] != inactive[1] or colors[selected] == inactive[0]:
+        if len(pixels) != 231 * 3 or inactive[0] != inactive[1] or colors[selected] == inactive[0]:
             raise RuntimeError(f"{name} did not show the requested Settings tab (RGB samples {colors!r})")
 
 
@@ -1873,7 +1874,7 @@ def settings_clicks(desktop: Desktop, output: Path, log, wait) -> None:
     desktop.shot_settings_tab("solver-readonly", 0)
     desktop.click(550, 356); time.sleep(.5)
     desktop.shot_settings_tab("breathing-readonly", 1)
-    desktop.click(638, 356); time.sleep(.5)
+    desktop.click(660, 356); time.sleep(.5)
     desktop.shot_settings_tab("performance", 2)
     desktop.key("Escape"); time.sleep(.5)
     for attempt in range(2):

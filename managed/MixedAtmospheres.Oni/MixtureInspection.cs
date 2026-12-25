@@ -32,7 +32,7 @@ namespace MixedAtmospheres.Oni
     }
 
     /// <summary>Read-only cell and container surfaces over the shared completed-frame projection.</summary>
-    public static class MixtureInspection
+    public static partial class MixtureInspection
     {
         private sealed class Binding
         {
@@ -240,7 +240,15 @@ namespace MixedAtmospheres.Oni
         {
             if (reading == null) throw new ArgumentNullException(nameof(reading));
             var newline = reading.DisplayName.IndexOf('\n');
-            return (newline < 0 ? reading.DisplayName : reading.DisplayName.Substring(0, newline)).TrimEnd('\r');
+            var header = (newline < 0 ? reading.DisplayName : reading.DisplayName.Substring(0, newline)).TrimEnd('\r');
+            var gases = reading.GasConstituents;
+            if (gases.Count <= 1 || (maxGases != 1 && !gases[0].IsTrace)) return header;
+            // Keep the original liquid part and its position in a mixed-phase title.
+            var title = gases[0].IsTrace ? "Gas mixture" : gases[0].DisplayName + " mixture";
+            var plus = header.IndexOf(" + ", StringComparison.Ordinal);
+            if (plus < 0) return title;
+            return reading.LiquidVolumeFraction >= MixturePresentationModel.LiquidDominantVolumeFraction
+                ? header.Substring(0, plus + 3) + title : title + header.Substring(plus);
         }
 
         private static string FormatFluidPressure(MixturePresentation reading)
@@ -264,15 +272,14 @@ namespace MixedAtmospheres.Oni
         {
             if (reading == null) throw new ArgumentNullException(nameof(reading));
             var result = new List<string>();
-            // The short mixture name is not a complete contents list. Hover
-            // lists every non-trace gas, with no top-N limit or renormalization.
-            // DrawCell/DrawContainers append every warning separately, including
-            // hazardous traces omitted from this contents list.
-            foreach (var row in reading.GasConstituents)
-                if (!row.IsTrace && !Submerged(reading))
-                    result.Add(ElementName(row.DisplayName, highlightNames) + " " + Percent(row) + " by moles" + (row.IsContaminant ? " — toxic" : ""));
-            // Traces are left out without a hint line (user decision 2026-11-08);
-            // selecting the cell still lists every constituent.
+            if (highlightNames)
+            {
+                if (!Submerged(reading)) AddHoverGases(result, reading);
+            }
+            else
+                foreach (var row in reading.GasConstituents)
+                    if (!row.IsTrace && !Submerged(reading))
+                        result.Add(row.DisplayName + " " + Percent(row) + " by moles" + (row.IsContaminant ? " — toxic" : ""));
             if (ShowsLiquid(reading))
                 result.Add("Liquid volume " + Number(100 * reading.LiquidVolumeFraction) + "%" + LiquidNames(reading, highlightNames));
             return result.AsReadOnly();
@@ -323,9 +330,35 @@ namespace MixedAtmospheres.Oni
                     FluidPressureSource(reading)));
             else if (reading.LiquidVolumeFraction > 0)
                 rows.Add(new MixtureInspectionDetailRow("LiquidVolume", "Liquid volume trace (below 0.001%)", FluidPressureSource(reading)));
-            rows.Add(new MixtureInspectionDetailRow("Composition", "Constituents · mole % · mass · mol · partial pressure"));
+            var gases = reading.GasConstituents;
+            var shown = highlightNames ? GasCount(reading, true) : gases.Count;
+            var legend = "Constituents · mole % · mass · mol · partial pressure";
+            if (highlightNames && shown > 0 && gasLayout != "A")
+            {
+                if (gasLayout == "C" && gases.Count > 1)
+                    rows.Add(new MixtureInspectionDetailRow("GasBar", GasBar(gases, shown), "Gas composition by moles. Gray represents gases beyond your display limit."));
+                legend = gasLayout == "B" && !ExactReadings
+                    ? "Gas" + GasShareColumn + "Mole %" + GasMassColumn + "Mass" : "Gas composition by moles";
+            }
+            rows.Add(new MixtureInspectionDetailRow("Composition", legend));
+            var index = 0;
             foreach (var row in reading.Constituents)
             {
+                if (highlightNames && row.GasMoleFraction.HasValue)
+                {
+                    if (index++ >= shown)
+                    {
+                        if (index == shown + 1)
+                            rows.Add(new MixtureInspectionDetailRow("OtherGases", RemainingGases(gases, shown),
+                                "Raise the maximum gas count in UI settings to see more. Set it to 0 for all gases."));
+                        continue;
+                    }
+                    if (gasLayout != "A")
+                    {
+                        rows.Add(new MixtureInspectionDetailRow("Constituent." + row.MaterialId, GasDetails(row), FormatConstituent(row)));
+                        continue;
+                    }
+                }
                 var name = ElementName(row.DisplayName, highlightNames) + (row.IsTrace ? " (trace)" : "") + (row.IsContaminant ? " · toxic" : "");
                 var details = row.GasMoleFraction.HasValue ? Percent(row) + " by moles" : "Liquid constituent";
                 details += " · " + (ExactReadings ? row.MassTextKg + " · " + row.MolesText : Amount(row.MassKg, row, " kg") + " · " + Amount(row.Moles, row, " mol"));
@@ -365,8 +398,7 @@ namespace MixedAtmospheres.Oni
             if (!Submerged(reading)) foreach (var warning in reading.Warnings) Line(drawer, card, warning, true);
             drawer.EndShadowBar();
             Interlocked.Increment(ref hoverDraws);
-            CellHoverObserver?.Invoke(cell, reading, composition.Select(line =>
-                line.Replace(NameStart, "").Replace(NameEnd, "")).ToArray(), selected);
+            CellHoverObserver?.Invoke(cell, reading, composition.Select(PlainHoverLine).ToArray(), selected);
             return true;
         }
 

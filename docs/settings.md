@@ -74,6 +74,20 @@ it. Code: `ModSettings*.cs` (model, files, window, runtime); tests:
   regions only; outside a development session (a sealed development domain or
   a validation scene) the window leaves them out and their shortcuts do
   nothing. Their saved values stay valid in `config.json` and presets.
+- **UI** changes the gas list immediately across colonies. Choose **A · Bold
+  names** for text blocks, **B · Aligned columns** to compare numbers or
+  **C · Color key** (default) for a composition bar and matching dots.
+  The bar represents mole shares. Gray combines gases omitted from the list.
+  - **Maximum gases to display** limits the hover card, selected tile and
+    status panel to the most abundant gases. Enter **0** for no limit.
+    The percentages still refer to the whole gas mixture. Liquid rows and
+    breathing warnings remain independent of this setting.
+  - **Trace threshold** takes a percentage by moles. A gas strictly below it
+    is marked **trace** in tile details and omitted from hover and the status
+    panel. At the threshold it stays visible. Enter **0** to turn off trace
+    filtering. New settings use **0.1%**. Existing saved thresholds carry over.
+  - Press **Set** beside each number to apply it. **Reset gas display** restores
+    only these three preferences. These choices leave the simulation unchanged.
 - **Storage** has two independent switches, both off initially. One stops
   loose debris and bottles from sublimating, with an exception for loose
   oxylite. The other stops stored items, including oxylite, from sublimating.
@@ -90,7 +104,8 @@ it. Code: `ModSettings*.cs` (model, files, window, runtime); tests:
   Lowering capacity preserves material already in storage.
 - **Advanced** contains **Solver** (including solver presets), **Breathing
   thresholds** (oxygen minimums, the toxic gas limit, CO₂ thresholds and the
-  oxygen ceiling), **Performance**, **Display** and **Saved presets**. Each technical section
+  oxygen ceiling), **Performance** and **Saved presets**. Development sessions
+  also have **Display** for region outlines. Each technical section
   is explicitly labelled Advanced. Solver settings and numeric breathing
   thresholds are saved per colony; at the main menu they are chosen for new
   colonies, in a colony they change that colony
@@ -330,7 +345,9 @@ worker. Sources: [Linux CPU topology](https://docs.kernel.org/admin-guide/cputop
 | `performance.frameTimingFix` | Frame timing fix | On | on, off | With V-Sync on, some displays (very high or variable refresh rates, such as a 500 Hz G-SYNC monitor) make Unity report each frame as one refresh (2 ms) while about 10 ms pass, and put the missing time into rare multi-second frames that ONI caps at 0.2 s: the colony runs at a fraction of its speed and motion crawls, then jumps. When the mod measures that (two 240-frame windows with most frames reported under 75% of their real length and the total under 80%), it turns V-Sync off and caps the frame rate at the display's refresh rate, and logs it. Off restores the game's V-Sync and frame cap. Each `perf frames` line reports `engine_frame_ms`, `real_frame_ms`, `short_frames`, `engine_longest_ms`, `vsync` and `timing_fix`. | config.json |
 | `display.readingPrecision` | Reading precision | 4 significant figures | `friendly` (4), `sig3`, `sig2`, `sig1`, `exact` | Hover card, status panel and breathing warnings: kPa/°C/kg/% to 4, 3, 2 or 1 significant figures (1 figure: 1,247 kg reads 1000, 269.7 kPa reads 300), or every digit with Pa and K. A warning's limit prints as set (a 15 kPa minimum never reads 20). Values are the same. | config.json |
 | `display.patternContrast` | Mixture pattern contrast | 0.04 | 0–0.15 (0 off) | Map pattern for mixed gases (also set from the overlay legend) | config.json |
-| `display.traceMoleFraction` | Trace gas threshold | 1% | 0–10% | Gases below it are listed as traces | config.json |
+| `display.gasLayout` | Gas layout | C | A, B, C | Bold names, aligned columns or color key | config.json |
+| `display.maxGases` | Maximum gases to display | 0 | 0–2147483647 | Whole number of gases, 0 for all | config.json |
+| `display.traceMoleFraction` | Trace threshold | 0.1% | 0–100% | Stored as a fraction from 0 to 1. Enter 0.1 in the UI for 0.1% (`0.001` in the file) | config.json |
 | `display.showBreathingPassed` | Show “Breathing checks passed” | off | on/off | Hover card adds that line when a cell passes every breathing check; failed checks always show | config.json |
 | `panel.visible` | Show status panel | on | on/off | Status panel shown in a colony; its × button and the **Atmospheres** button beside Vitals in the top bar change it | config.json |
 | `panel.expanded` | Show panel details | on | on/off | Readings and speed/frame lines below the title bar; its –/+ button and the details shortcut change it | config.json |
@@ -351,8 +368,8 @@ the reason in its tooltip, until the speed recovers
 ([pacing](colony-owner.md#serial-pacing-and-the-clock)). Drag its title bar to move it; the position is remembered in the
 game's player preferences (`MixedAtmospheres.StatusPanel.X`/`Y`), not in
 config.json. The main menu shows only its title bar and **Settings** unless
-something is wrong. The hover card's liquid volume line names the liquids;
-trace gases are left out without a hint line (select the cell for all of them).
+something is wrong. The hover card's liquid volume line names the liquids.
+Select the cell with the maximum set to 0 to see all gases, including traces.
 
 ## Save record
 

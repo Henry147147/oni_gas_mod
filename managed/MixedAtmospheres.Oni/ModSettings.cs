@@ -62,7 +62,7 @@ namespace MixedAtmospheres.Oni
 
         internal bool Advanced => Group == SettingCatalog.Solver || Group == SettingCatalog.Performance ||
             Group == SettingCatalog.Breathing && Key != SettingCatalog.Co2Limits ||
-            Key == "display.traceMoleFraction" || Key == "panel.showBoundary" || Key == "keys.toggleBoundary";
+            Key == "panel.showBoundary" || Key == "keys.toggleBoundary";
         internal bool IsExperimental(object value) => tested != null && !tested(value);
         // Controls of a bounded development region (sealed domains, display
         // fixtures, validation arenas). In a colony the owner simulates the
@@ -95,12 +95,26 @@ namespace MixedAtmospheres.Oni
     internal static class ModSettingsText
     {
         internal static string Number(double value) => value.ToString(value != 0 && (Math.Abs(value) < 1e-3 || Math.Abs(value) >= 1e6) ? "0.###e0" : "0.####", CultureInfo.InvariantCulture);
+
+        // The config has always stored a fraction. The UI edits a percentage.
+        internal static bool TryGasThreshold(string text, out double fraction)
+        {
+            fraction = 0;
+            text = text.Trim();
+            if (text.EndsWith("%", StringComparison.Ordinal)) text = text.Substring(0, text.Length - 1);
+            if (!double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var percent)
+                || !(percent >= 0 && percent <= 100)) return false;
+            fraction = percent / 100;
+            return percent == 0 || fraction > 0;
+        }
+        internal static string GasPercent(double fraction) => (fraction * 100).ToString("G15", CultureInfo.InvariantCulture);
     }
 
     // Every supported setting (docs/settings.md lists the same table).
     internal static class SettingCatalog
     {
         internal const string Solver = "Solver", Simulation = "Region simulation", Breathing = "Breathing", PhaseChange = "Boiling and condensation", GasSources = "Gas sources", Performance = "Performance", Display = "Display", Panel = "Status panel", Keys = "Keyboard shortcuts";
+        internal const string GasDisplay = "Gas display", GasLayout = "display.gasLayout", MaxGases = "display.maxGases", TraceMoleFraction = "display.traceMoleFraction";
         internal const string RegionActivity = "simulation.regionActivity", SourceEnergy = "gases.sourceEnergy";
         // ma_oni_colony_set_source_energy's modes, by choice.
         internal const string FluidUpdateRate = "solver.fluidUpdateRate";
@@ -221,9 +235,15 @@ namespace MixedAtmospheres.Oni
             SettingDefinition.Number("display.patternContrast", SettingScope.Preference, Display, "Mixture pattern contrast",
                 "Contrast of the pattern that shows mixed gases on the map (0: off).",
                 .04, 0, .15, new double[] { 0, .02, .04, .08, .12 }),
-            SettingDefinition.Number("display.traceMoleFraction", SettingScope.Preference, Display, "Trace gas threshold",
-                "Gases below this share are listed as traces in readings.",
-                .01, 0, .1, new double[] { 0, .001, .005, .01, .02, .05, .1 }),
+            SettingDefinition.Choice(GasLayout, SettingScope.Preference, GasDisplay, "Gas layout",
+                "Choose how to read a mixed tile under the cursor or in the selected tile details.",
+                "C", new[] { "A", "B", "C" }, new[] { "A  Bold names", "B  Aligned columns", "C  Color key" }),
+            SettingDefinition.Number(MaxGases, SettingScope.Preference, GasDisplay, "Maximum gases to display",
+                "List the most abundant gases first. Enter 0 for no limit.",
+                0, 0, int.MaxValue, new double[] { 0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16 }, integer: true),
+            SettingDefinition.Number(TraceMoleFraction, SettingScope.Preference, GasDisplay, "Trace threshold",
+                "Gases below this mole percentage are marked as traces in tile details and hidden on hover and in the panel. Enter 0 to show all shares.",
+                .001, 0, 1, new double[] { 0, .0001, .001, .005, .01, .02, .05, .1, .25, .5, 1 }),
             SettingDefinition.Toggle("display.showBreathingPassed", SettingScope.Preference, Display, "Show “Breathing checks passed”",
                 "Add a “Breathing checks passed” line to the hover card when a cell passes every breathing check. Failed checks are always shown.", false),
             SettingDefinition.Toggle("panel.visible", SettingScope.Preference, Panel, "Show status panel",

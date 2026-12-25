@@ -447,8 +447,8 @@ class SettingsClickTests(unittest.TestCase):
         desktop.output = self.output
         # The stale clicks in the compact UI left Solver selected in all screenshots.
         neutral, highlight = bytes((87, 87, 102)), bytes((140, 89, 118))
-        for selected, offset in enumerate((0, 86, 173)):
-            pixels = bytearray(neutral * 174)
+        for selected, offset in enumerate((0, 125, 230)):
+            pixels = bytearray(neutral * 231)
             pixels[3 * offset:3 * offset + 3] = highlight
             with self.subTest(selected=selected), mock.patch.object(desktop, "shot"), mock.patch.object(desktop, "park"), \
                     mock.patch.object(suite.subprocess, "check_output", return_value=bytes(pixels)):
@@ -464,8 +464,8 @@ class SettingsClickTests(unittest.TestCase):
         desktop.output, desktop.bin, desktop.env = self.output, Path("/bin"), {}
         calls = []
         neutral, highlight, hover = bytes((87, 87, 102)), bytes((140, 89, 118)), bytes((111, 110, 128))
-        clean = bytearray(neutral * 174); clean[0:3] = highlight
-        hovered = bytearray(clean); hovered[3 * 173:3 * 173 + 3] = hover
+        clean = bytearray(neutral * 231); clean[0:3] = highlight
+        hovered = bytearray(clean); hovered[3 * 230:3 * 230 + 3] = hover
 
         def run(*command):
             calls.append("geometry" if "getdisplaygeometry" in command else "move " + " ".join(command[-2:]) if "mousemove" in command else "other")

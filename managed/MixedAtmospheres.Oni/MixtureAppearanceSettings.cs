@@ -9,7 +9,7 @@ namespace MixedAtmospheres.Oni
     // follows at once.
     internal static class MixtureAppearanceSettings
     {
-        private static double contrast = 0.04, traceFraction = 0.01;
+        private static double contrast = 0.04, traceFraction = 0.001;
         // Warning numbers follow the reading precision (0: exact).
         private static int figures;
         // Set by the settings runtime: (contrast, persist).

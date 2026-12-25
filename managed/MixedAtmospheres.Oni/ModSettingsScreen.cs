@@ -22,8 +22,9 @@ namespace MixedAtmospheres.Oni
         private static ModSettingsScreen? instance;
         private static readonly Color Accent = Color.white, Warn = new Color(1, .62f, .3f), Muted = new Color(.72f, .79f, .86f),
             Row = AtmospherePanelStyle.Rule;
-        private static readonly string[] Tabs = { "Gameplay", "Display & keys", "Advanced", "Storage" };
-        private static readonly string[] AdvancedTabs = { "Solver", "Breathing thresholds", "Performance", "Display", "Saved presets" };
+        private static readonly string[] Tabs = { "Gameplay", "Display & keys", "Advanced", "Storage", "UI" };
+        private static readonly string[] AdvancedTabs = { "Solver", "Breathing thresholds", "Performance", "Saved presets" };
+        private static readonly string[] DevelopmentTabs = { "Solver", "Breathing thresholds", "Performance", "Display", "Saved presets" };
         private int advancedTab;
         private bool open, openedInColony;
         private bool primerShown; // Gameplay → How it plays
@@ -31,6 +32,7 @@ namespace MixedAtmospheres.Oni
         private Vector2 scroll;
         private string newName = "", newDescription = "", renameText = "", feedback = "";
         private string workerInput = "";
+        private string? gasLimitInput, gasThresholdInput;
         private bool feedbackBad;
         private string? renaming, deleting;
         private List<ModSettingsStore.PresetEntry> userPresets = new List<ModSettingsStore.PresetEntry>();
@@ -62,6 +64,7 @@ namespace MixedAtmospheres.Oni
             RefreshPresets();
             if (!open)
             {
+                gasLimitInput = gasThresholdInput = null;
                 open = true; openedInColony = InColony; feedback = ""; renaming = deleting = null;
                 blocker = ModSettingsBlocker.Create(this, pause);
             }
@@ -189,7 +192,7 @@ namespace MixedAtmospheres.Oni
                 Header();
                 GUILayout.Space(6);
                 var selected = GUILayout.Toolbar(tab, Tabs, button!, GUILayout.Height(28));
-                if (selected != tab) { tab = selected; scroll = Vector2.zero; }
+                if (selected != tab) { tab = selected; scroll = Vector2.zero; gasLimitInput = gasThresholdInput = null; }
                 GUILayout.Space(6);
                 scroll = GUILayout.BeginScrollView(scroll);
                 switch (tab)
@@ -209,6 +212,9 @@ namespace MixedAtmospheres.Oni
                         break;
                     case 1:
                         SettingsTab(SettingCatalog.Display, false); SettingsTab(SettingCatalog.Panel, false); SettingsTab(SettingCatalog.Keys, false); break;
+                    case 4:
+                        GasDisplayTab();
+                        break;
                     case 3:
                         SettingsTab(SettingCatalog.Sublimation, false);
                         GUILayout.Label("Capacity changes apply immediately to existing and new buildings. Full delivery limits follow capacity. Lower limits and stored items are kept.", small!);
@@ -217,12 +223,13 @@ namespace MixedAtmospheres.Oni
                     case 2:
                         Section("Advanced settings");
                         GUILayout.Label("Technical controls for tuning and experiments. The default solver is recommended for ordinary play.", small!);
-                        var selectedAdvanced = GUILayout.Toolbar(advancedTab, AdvancedTabs, button!, GUILayout.Height(28));
+                        var sections = MixtureStatusDisplay.DevelopmentRegions ? DevelopmentTabs : AdvancedTabs;
+                        var selectedAdvanced = GUILayout.Toolbar(Math.Min(advancedTab, sections.Length - 1), sections, button!, GUILayout.Height(28));
                         if (selectedAdvanced != advancedTab) { advancedTab = selectedAdvanced; scroll = Vector2.zero; }
                         if (advancedTab == 0) { SolverPresets(); SettingsTab(SettingCatalog.Solver, true); }
                         else if (advancedTab == 1) SettingsTab(SettingCatalog.Breathing, true);
                         else if (advancedTab == 2) SettingsTab(SettingCatalog.Performance, true);
-                        else if (advancedTab == 3) { SettingsTab(SettingCatalog.Display, true); SettingsTab(SettingCatalog.Panel, true); SettingsTab(SettingCatalog.Keys, true); }
+                        else if (advancedTab == 3 && sections == DevelopmentTabs) { SettingsTab(SettingCatalog.Panel, true); SettingsTab(SettingCatalog.Keys, true); }
                         else PresetsTab();
                         break;
                 }
@@ -431,6 +438,56 @@ namespace MixedAtmospheres.Oni
         private static void Follow(string from, string to)
         { if (ModSettingsRuntime.CurrentPresetId == from) ModSettingsRuntime.Set(ModSettingsRuntime.Current, to); }
 
+        private void GasDisplayTab()
+        {
+            var current = ModSettingsRuntime.Current;
+            var layout = SettingCatalog.Get(SettingCatalog.GasLayout);
+            Section(layout.Label);
+            GUILayout.Label(layout.Description, small!);
+            var selected = Array.IndexOf(layout.Choices, current.Choice(layout.Key));
+            var next = GUILayout.Toolbar(selected, layout.ChoiceLabels, button!, GUILayout.Height(30));
+            if (next != selected) Change(layout, layout.Choices[next]);
+
+            Section("Gas list");
+            GasNumber(SettingCatalog.Get(SettingCatalog.MaxGases), ref gasLimitInput);
+            GasNumber(SettingCatalog.Get(SettingCatalog.TraceMoleFraction), ref gasThresholdInput);
+            GUILayout.Space(6);
+            if (GUILayout.Button("Reset gas display", button!, GUILayout.Width(170), GUILayout.Height(26)))
+            {
+                gasLimitInput = gasThresholdInput = null;
+                ModSettingsRuntime.Set(current.WithGroup(SettingCatalog.GasDisplay, SettingValues.Defaults()), ModSettingsRuntime.CurrentPresetId);
+                Say("Gas display reset to Color key, no limit and a 0.1% hover threshold.");
+            }
+        }
+
+        private void GasNumber(SettingDefinition d, ref string? input)
+        {
+            var percent = d.Key == SettingCatalog.TraceMoleFraction;
+            var value = ModSettingsRuntime.Current.Number(d.Key);
+            RowStart();
+            GUILayout.BeginVertical();
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(d.Label, text!, GUILayout.Width(216));
+            input = GUILayout.TextField(input ?? (percent ? ModSettingsText.GasPercent(value) : value.ToString(CultureInfo.InvariantCulture)),
+                24, field!, GUILayout.Width(100));
+            GUILayout.Label(percent ? "%" : "", text!, GUILayout.Width(22));
+            if (GUILayout.Button("Set", button!, GUILayout.Width(58), GUILayout.Height(25)))
+            {
+                if (percent && ModSettingsText.TryGasThreshold(input, out var fraction))
+                { Change(d, fraction); input = null; }
+                else if (!percent && int.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out var max) && max >= 0)
+                { Change(d, (double)max); input = null; }
+                else Say(percent ? "Enter a percentage from 0 to 100, such as 0.1." : "Enter a whole number of gases, or 0 for all.", true);
+            }
+            GUILayout.Label("Current " + Display(d, value), small!);
+            GUILayout.EndHorizontal();
+            GUI.contentColor = Muted;
+            GUILayout.Label(d.Description, small!);
+            GUI.contentColor = Color.white;
+            GUILayout.EndVertical();
+            RowEnd();
+        }
+
         private void SettingsTab(string group, bool advanced)
         {
             var definitions = SettingCatalog.All.Where(d => d.Group == group && d.Advanced == advanced && (!d.DevelopmentOnly || MixtureStatusDisplay.DevelopmentRegions)).ToArray();
@@ -554,7 +611,9 @@ namespace MixedAtmospheres.Oni
             var v = (double)value;
             if (d.Key.EndsWith("Fraction", StringComparison.Ordinal) && d.Group == SettingCatalog.Breathing)
                 return (d.Key == "breathing.maximumOxygenFraction" || d.Key == SettingCatalog.ToxicLimit) && v >= 1 ? "No limit" : (v * 100).ToString("0.###", CultureInfo.InvariantCulture) + "%";
-            if (d.Key == "display.traceMoleFraction" || d.Key == "solver.interfaceDetail") return (v * 100).ToString("0.###", CultureInfo.InvariantCulture) + "%" + (d.Unit.Length != 0 ? " " + d.Unit : "");
+            if (d.Key == SettingCatalog.MaxGases && v == 0) return "All";
+            if (d.Key == SettingCatalog.TraceMoleFraction) return ModSettingsText.GasPercent(v) + "%";
+            if (d.Key == "solver.interfaceDetail") return (v * 100).ToString("0.###", CultureInfo.InvariantCulture) + "%" + (d.Unit.Length != 0 ? " " + d.Unit : "");
             if (d.Key == "display.patternContrast" && v == 0) return "Off";
             if (d.Unit == "Pa") return v >= 1000 ? (v / 1000).ToString("0.###", CultureInfo.InvariantCulture) + " kPa" : v.ToString("0", CultureInfo.InvariantCulture) + " Pa";
             return ModSettingsText.Number(v) + (d.Unit.Length != 0 ? " " + d.Unit : "");

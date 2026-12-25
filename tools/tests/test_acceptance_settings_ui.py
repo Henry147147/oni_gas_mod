@@ -17,7 +17,7 @@ class SettingsUiTests(unittest.TestCase):
         def click(x, y):
             nonlocal selected
             clicks.append((x, y))
-            selected = {(550, 356): "breathing", (638, 356): "performance"}.get((x, y), selected)
+            selected = {(550, 356): "breathing", (660, 356): "performance"}.get((x, y), selected)
         def key(value):
             keys.append(value)
         def shot(name):
