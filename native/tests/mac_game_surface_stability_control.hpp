@@ -1168,8 +1168,75 @@ inline void held_surface_control() {
             << " m/s under 10 ng of oxygen, " << thin << " m/s under 2 mg), no gas swept into the surface cell, mass and "
                "U+K+G closed, workers 1/12 cold continuation\n";
 }
+// Two half-full water cells under five evacuated rows. A gas pump takes
+// oxygen four cells above the water. It never touches the water cells.
+inline void evacuated_surface_control() {
+  const auto &f = setup();
+  const auto oxygen = f.registry.index("oxygen"), water = f.registry.index("water");
+  const auto empty = held_surface_box(0);
+  auto state = empty.state();
+  auto cfg = empty.settings();
+  cfg.game.flow_parts = 1;
+  cfg.trace_sink_threshold_kg = 1e-6;
+  for (const auto i : {13U, 14U}) {
+    state.cells[i].mixture.masses[oxygen] = .01;
+    state.cells[i].passive_quantities = {{17 | passive_gas_carrier, 100}};
+  }
+  auto world = MacClosedWorld::game_colony(f.registry, f.eos, std::move(state),
+                                          std::vector<double>(40, 300), cfg);
+  std::vector<std::uint8_t> x(world.state().momentum_x.size()), y(world.state().momentum_y.size());
+  y.at(17) = y.at(18) = 1;
+  const auto sealed = world.with_closed_faces(x, y).advanced(.2).world;
+  for (const auto i : {17U, 18U})
+    check(sealed.state().cells[i].mixture.mass() == 0, "Gas crossed a sealed pool surface");
+  const auto energy = surface_game::total_energy(world);
+  long double pumped = 0, traces = 0, exported = 0, germs = 0;
+  for (unsigned tick = 0; tick < 600; ++tick) {
+    auto next = std::move(world).advanced(.2);
+    const auto &sink = next.report.trace_sink;
+    traces += mac_energy_long_double(sink.mass_kg[oxygen]);
+    exported += mac_energy_long_double(sink.internal_energy_j) + mac_energy_long_double(sink.kinetic_energy_j) +
+                mac_energy_long_double(sink.potential_energy_j);
+    for (const auto &q : sink.passives) germs += q.quantity;
+    world = std::move(next.world);
+    if (tick == 0) {
+      const auto &air = world.state().cells[17];
+      check(air.mixture.masses[oxygen] > 0 && air.mixture.masses[water] == 0 &&
+                !air.passive_quantities.empty(), "Exposed pool gas failed to escape into vacuum");
+      const auto cold = MacClosedWorld::from_checkpoint(f.registry, f.eos, world.checkpoint());
+      check(cold.advanced(.2).world.checkpoint() == world.advanced(.2).world.checkpoint(),
+            "Evacuated pool cold continuation differs");
+    }
+    std::vector<MacFluidTransfer> draws;
+    for (const auto i : {29U, 30U}) {
+      const auto air = world.state().cells[i].mixture.masses[oxygen];
+      if (air > 0) draws.push_back({i, oxygen, false, air, 0});
+    }
+    if (draws.empty()) continue;
+    auto draw = std::move(world).with_fluid_transfers(draws, MacFluidTransferTopology::occupied_mixture);
+    for (const auto &parcel : draw.parcels) {
+      pumped += parcel.mass_kg;
+      exported += parcel.internal_energy_j + mac_energy_long_double(parcel.resolved_kinetic_energy) +
+                  mac_energy_long_double(parcel.potential_energy);
+      for (const auto &q : parcel.passives) germs += q.quantity;
+    }
+    world = std::move(draw.world);
+  }
+  long double liquid = 0, gas = 0;
+  for (const auto &cell : world.state().cells) {
+    liquid += cell.mixture.masses[water];
+    gas += cell.mixture.masses[oxygen];
+    for (const auto &q : cell.passive_quantities) germs += q.quantity;
+  }
+  check(gas == 0 && pumped > .019, "Pump could not evacuate the pool's exposed gas");
+  check(std::abs(gas + pumped + traces - .02L) < 2e-14L && std::abs(liquid - 5000.2L) < 5.1e-9L &&
+            std::abs(germs - 200) < 2e-10L, "Evacuated pool lost material or passives");
+  check(std::abs(surface_game::total_energy(world) + exported - energy) < 1e-12L * std::abs(energy),
+        "Evacuated pool lost U+K+G");
+}
 inline void run() {
   held_surface_control();
+  evacuated_surface_control();
   normal_controls();
   settling_control(false);
   settling_control(true);

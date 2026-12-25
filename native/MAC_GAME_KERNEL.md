@@ -2166,6 +2166,31 @@ whose weight the face takes: the top faces stay below 0.01 m/s, no gas is
 swept into the half cells, mass and U+K+G close, workers 1/12 and a cold restore agree; on
 the previous revision the control fails, the faces falling freely).
 
+### Gas trapped at a pool surface during evacuation
+
+The same face can also keep gas in the top cell of a pool. At 300 K a
+half-full water cell with 10 g of oxygen has about 1.56 kPa of gas pressure.
+The face above carries half the cell's weight, about 2.45 kPa. Its predicted
+motion is downward, so the empty cell above closes the face and the gas
+cannot leave. Removing water makes the gas mobile again.
+
+After the resolved flow, profile 12 now lets exposed gas expand through
+an open vertical face into an empty cell. This applies only to a partly
+filled liquid cell whose pressure cannot support that face's weight.
+The [layering pass](#liquid-over-gas-profile-12-2026-11-12) takes the
+same share of each gas, capped at a quarter per pass, with the one-cell
+free-fall speed as its speed limit. No liquid moves in this exchange.
+The parcel carries its internal energy, momentum and passives. The work
+of raising it comes from the two cells' internal energy. Profiles 2–11
+and the checkpoint format and version (32) are unchanged.
+
+`evacuated_surface_control` in `mac_game_surface_stability_control.hpp`
+draws oxygen four tiles above two half-full water cells. After 600 ticks
+the previous solver still held all 10 g in each surface cell. With the
+fix the pump recovered 9.85 g per cell and the 1 mg trace sink accounted
+for the rest. The test also checks an impermeable face, gas-carried
+passives, water and oxygen mass, U+K+G and continuation after reloading.
+
 ## Bounded regional worker scheduling
 
 Regions (connected open cells; the asteroids of a cluster are always separate

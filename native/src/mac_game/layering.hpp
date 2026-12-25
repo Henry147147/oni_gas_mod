@@ -332,35 +332,50 @@ layer(const ma::experimental::MacGrid &source,
     auto &parcels = counts.parcels[2];
     const auto lower = gravity > 0 ? g.yl[f] : g.yr[f],
                upper = gravity > 0 ? g.yr[f] : g.yl[f];
-    // A thousandth of a cell of liquid at least: mist and droplets fall
-    // through their own cell's gas as they always did, and a colony's air
-    // holds them in thousands of cells.
     if (lower == k::none || upper == k::none || g.closed(true, f) ||
-        g.wall[lower] || g.wall[upper] || !(eos[lower].gas_volume > 0) ||
-        !(eos[upper].liquid_volume > 1e-3 * g.V))
+        g.wall[lower] || g.wall[upper] || !(eos[lower].gas_volume > 0))
       return;
-    double gas = 0, liquid = 0;
-    for (std::size_t a = initial.masses.offsets[lower];
-         a < initial.masses.offsets[lower + 1]; ++a)
-      if (species[initial.masses.species[a]].gas)
-        gas += initial.masses.mass[a];
-    for (std::size_t a = initial.masses.offsets[upper];
-         a < initial.masses.offsets[upper + 1]; ++a)
-      if (!species[initial.masses.species[a]].gas)
-        liquid += initial.masses.mass[a];
-    if (!(gas > 0) || !(liquid > 0))
-      return;
-    const double rare = gas / eos[lower].gas_volume,
-                 dense = liquid / eos[upper].liquid_volume;
-    if (!(rare < dense))
-      return;
-    const double speed = std::sqrt(std::abs(gravity) * h * (dense - rare) /
-                                   (.5 * (dense + rare)));
+    double speed;
+    const bool vent = old_mass[upper] == 0;
+    if (vent) {
+      // A partly filled pool's top face carries half the water's weight.
+      // Once the gas cannot lift it, the empty-donor rule closes the face.
+      // Let just the exposed gas expand into the empty cell, bounded by
+      // the same one-cell free-fall speed as a liquid over very light gas.
+      const auto &surface = eos[lower];
+      if (!(surface.liquid_nominal_volume > 0 && surface.liquid_nominal_volume < g.V) ||
+          surface.pressure * g.A > .5 * std::abs(gravity) * old_mass[lower])
+        return;
+      speed = std::sqrt(2 * std::abs(gravity) * h);
+    } else {
+      // A thousandth of a cell of liquid at least: mist and droplets fall
+      // through their own cell's gas as they always did, and a colony's air
+      // holds them in thousands of cells.
+      if (!(eos[upper].liquid_volume > 1e-3 * g.V))
+        return;
+      double gas = 0, liquid = 0;
+      for (std::size_t a = initial.masses.offsets[lower];
+           a < initial.masses.offsets[lower + 1]; ++a)
+        if (species[initial.masses.species[a]].gas)
+          gas += initial.masses.mass[a];
+      for (std::size_t a = initial.masses.offsets[upper];
+           a < initial.masses.offsets[upper + 1]; ++a)
+        if (!species[initial.masses.species[a]].gas)
+          liquid += initial.masses.mass[a];
+      if (!(gas > 0) || !(liquid > 0))
+        return;
+      const double rare = gas / eos[lower].gas_volume,
+                   dense = liquid / eos[upper].liquid_volume;
+      if (!(rare < dense))
+        return;
+      speed = std::sqrt(std::abs(gravity) * h * (dense - rare) /
+                        (.5 * (dense + rare)));
+    }
     if (!quiescent(lower, upper, speed))
       return;
     const double share = std::min(.25, -std::expm1(-dt * speed / h));
     const double volume =
-        share * std::min(eos[lower].gas_volume, eos[upper].liquid_volume);
+        share * std::min(eos[lower].gas_volume, vent ? g.V : eos[upper].liquid_volume);
     if (!(volume > 0))
       return;
     mark(2, f, counts);
@@ -378,6 +393,7 @@ layer(const ma::experimental::MacGrid &source,
       rising.energy += moved * (s.offset + s.cv * eos[lower].temperature);
     }
     rising.end = counts.constituents.size();
+    // An empty receiver returns an empty parcel, keeping the face pair.
     Parcel falling{upper, lower, counts.constituents.size()};
     for (std::size_t a = initial.masses.offsets[upper];
          a < initial.masses.offsets[upper + 1]; ++a) {
