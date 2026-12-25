@@ -1,6 +1,6 @@
 # Feature completion work
 
-**[Gas display preferences](settings.md) in development.** The UI tab adds three
+**[Private gas display build](playtest-1.16.3.md#private-gas-display-follow-up).** The UI tab adds three
 mixed-tile layouts, a gas count limit and a trace threshold in percent.
 Color key is the default. This follow-up is separate from the staged candidate below.
 

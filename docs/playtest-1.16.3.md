@@ -179,3 +179,29 @@ long gates were not run.
 
 The Workshop dry run verified the staged folder and prepared the
 upload file. No upload took place. The Workshop still serves 1.16.2.
+
+## Private gas display follow-up
+
+The [UI tab](settings.md#finding-the-settings) and all three layouts are
+in the separate private build at `1bbc1aa`. The ZIPs, checksums and cropped
+game screenshots are under `playtest/1.16.3-1bbc1aa` on the private share.
+The staged Workshop package at `f4a1830` is unchanged.
+
+- Linux ONI 766861 passed all four tile-hover checks, including the exact
+  threshold, just below the threshold and 125% UI scale. Chlorine remained
+  in warnings when its trace row was hidden. At 125% the selected tile
+  showed six gases in A, B and C. The first column layout overlapped on
+  short rows. Fixed offsets in em kept the headings aligned with the values.
+- Settings passed 626 checks. The 52 inspection and native-description
+  cases passed on both platforms at 744825 and 766861. All 252 Linux
+  snapshot checks and 66 Python acceptance harness tests passed.
+- Formatting a three-gas hover, status and selection together in the managed
+  test fixture took a median 7.43 µs for A, 7.35 µs for B and 8.28 µs
+  for C across five warm runs of 10,000 iterations. These measurements
+  exclude Unity rendering. See `artifacts/gas-ui/bench.log`.
+- All 12 API comparisons matched. The oldest assemblies still emitted
+  framework reference warnings. The two packages matched all 63 manifest
+  hashes and retained the staged native libraries. The Windows installer
+  passed in a disposable PowerShell profile on Linux. This follow-up has
+  not had a Windows game UI playthrough or a separate full-colony run.
+  Evidence is in `artifacts/gas-ui/1bbc1aa` and `artifacts/gas-ui/hover3`.
