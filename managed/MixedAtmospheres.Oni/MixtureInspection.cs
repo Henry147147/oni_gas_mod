@@ -459,38 +459,60 @@ namespace MixedAtmospheres.Oni
 
         private static void MoveDetailToFirst(DetailLabel detail) => detail.transform.SetAsFirstSibling();
 
+        // Keep all matches, including inactive rows cached by ONI and any
+        // duplicate names. Hierarchy order matters for sibling moves.
+        internal static Dictionary<string, List<T>> IndexDetailLabels<T>(T[] cached, string prefix, Func<T, string> getKey)
+        {
+            var index = new Dictionary<string, List<T>>(cached.Length, StringComparer.Ordinal);
+            foreach (var item in cached)
+            {
+                var key = getKey(item);
+                if (!key.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                if (!index.TryGetValue(key, out var matching)) index.Add(key, matching = new List<T>(1));
+                matching.Add(item);
+            }
+            return index;
+        }
+
         private static IReadOnlyList<MixtureInspectionDetailRow> AddReadingDetails(CollapsibleDetailContentPanel panel, string prefix, MixturePresentation reading, bool highlightNames = false)
         {
             var rows = BuildDetailRows(reading, highlightNames);
-            foreach (var row in rows) panel.SetLabel(prefix + "." + row.Key, row.Text, row.Tooltip);
-            var labels = panel.Content.GetComponentsInChildren<DetailLabel>(true);
+            var keys = new string[rows.Count];
+            for (var i = 0; i < rows.Count; ++i)
+            {
+                var row = rows[i];
+                keys[i] = prefix + "." + row.Key;
+                panel.SetLabel(keys[i], row.Text, row.Tooltip);
+            }
             // SetLabel reuses prior objects without reordering them. A warning
             // first encountered AFTER a safe atmosphere would otherwise stay
-            // below all previously created constituent labels.
-            foreach (var title in labels)
-                if (title.gameObject.name == prefix) title.transform.SetAsLastSibling();
-            foreach (var row in rows)
-                foreach (var detail in labels)
-                    if (detail.gameObject.name == prefix + "." + row.Key) detail.transform.SetAsLastSibling();
+            // below all previously created constituent labels. Read each Unity
+            // name once and keep matching siblings in their original order.
+            var labels = IndexDetailLabels(panel.Content.GetComponentsInChildren<DetailLabel>(true), prefix, detail => detail.gameObject.name);
+            if (labels.TryGetValue(prefix, out var titles))
+                foreach (var title in titles) title.transform.SetAsLastSibling();
+            foreach (var key in keys)
+                if (labels.TryGetValue(key, out var matching))
+                    foreach (var detail in matching) detail.transform.SetAsLastSibling();
             // The native description template may cap visible text. Give only
             // our separate, short rows unrestricted wrapped layout, preserving
             // ordinary building/item labels and their own formatting.
-            foreach (var detail in labels)
+            foreach (var group in labels.Values)
             {
-                if (!detail.gameObject.name.StartsWith(prefix, StringComparison.Ordinal)) continue;
-                var label = typeof(DetailLabel).GetField("label")!.GetValue(detail);
-                if (label == null) continue;
-                var type = label.GetType();
-                foreach (var property in new[] { "maxVisibleLines", "maxVisibleCharacters", "maxVisibleWords" })
+                foreach (var detail in group)
                 {
-                    var value = type.GetProperty(property);
-                    if (value?.CanWrite == true && value.PropertyType == typeof(int)) value.SetValue(label, int.MaxValue);
+                    var label = detail.label;
+                    if (ReferenceEquals(label, null)) continue;
+                    label.maxVisibleLines = int.MaxValue;
+                    label.maxVisibleCharacters = int.MaxValue;
+                    label.maxVisibleWords = int.MaxValue;
+                    // The oldest supported TextMeshPro uses this setter. Newer
+                    // builds map it to TextWrappingModes.Normal.
+#pragma warning disable CS0618
+                    label.enableWordWrapping = true;
+#pragma warning restore CS0618
+                    label.overflowMode = TMPro.TextOverflowModes.Overflow;
                 }
-                var wrap = type.GetProperty("enableWordWrapping");
-                if (wrap?.CanWrite == true && wrap.PropertyType == typeof(bool)) wrap.SetValue(label, true);
-                var overflow = type.GetProperty("overflowMode");
-                if (overflow?.CanWrite == true && overflow.PropertyType.IsEnum)
-                    overflow.SetValue(label, Enum.Parse(overflow.PropertyType, "Overflow"));
             }
             return rows;
         }

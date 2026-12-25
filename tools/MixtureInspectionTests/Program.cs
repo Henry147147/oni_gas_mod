@@ -47,6 +47,7 @@ internal static class Program
             ("state uses player units and explicit breathing status", PlayerUnitsAndStatus),
             ("breathing warnings precede independently laid out constituent rows", DetailRows),
             ("cached native detail labels are explicitly reordered on refresh", DetailSiblingOrderingContract),
+            ("cached detail names are read once and retain stale rows and sibling order", DetailLabelIndex),
             ("owned container warnings precede unchanged native description across cached refreshes", OwnedContainerDetailPriority),
             ("owned unavailable details precede description while unowned fallback keeps native ordering", OwnedUnavailableAndNativeDetailPriority),
             ("selected header is one line while assessment remains visible", HeaderAndAssessment),
@@ -582,6 +583,25 @@ internal static class Program
     {
         internal readonly string Key, Text, Tooltip;
         internal CachedDetail(string key, string text = "", string tooltip = "") { Key = key; Text = text; Tooltip = tooltip; }
+    }
+
+    private static void DetailLabelIndex()
+    {
+        const string prefix = "MixedAtmospheres.Cell";
+        var native = new CachedDetail("Description");
+        var title = new CachedDetail(prefix);
+        var old = new CachedDetail(prefix + ".Constituent.Hydrogen");
+        var gas = new CachedDetail(prefix + ".Constituent.Oxygen");
+        var warning = new CachedDetail(prefix + ".Warning.0");
+        var duplicate = new CachedDetail(warning.Key);
+        var cache = new[] { native, title, old, gas, warning, duplicate };
+        var reads = 0;
+        var index = MixtureInspection.IndexDetailLabels(cache, prefix, row => { ++reads; return row.Key; });
+        Check(reads == cache.Length && index.Count == 4 && !index.ContainsKey(native.Key), "Expected one name read per cached row.");
+        Check(index[old.Key].Single() == old, "A stale label lost its layout settings.");
+        var current = new[] { prefix, warning.Key, gas.Key };
+        Check(current.SelectMany(key => index[key]).SequenceEqual(new[] { title, warning, duplicate, gas }),
+            "An appended warning or duplicate label would not move into the expected position.");
     }
 
     private static void OwnedContainerDetailPriority()
