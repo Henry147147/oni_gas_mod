@@ -54,7 +54,9 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <numeric>
+#include <type_traits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -120,6 +122,16 @@ struct NativeArenaFrame {
     std::uint64_t ticket=0, captures=1;
     std::vector<MAOniColonyNativeSampleCell> cells;
 };
+// The join assigns every reading and constituent exactly once, before
+// publication. Default-initialize those two output arrays, leaving their
+// first write on the worker that fills each range. Views still need zeroes.
+template<class T> struct ProjectionAllocator : std::allocator<T> {
+    static_assert(std::is_trivial_v<T>);
+    ProjectionAllocator() = default;
+    template<class U> ProjectionAllocator(const ProjectionAllocator<U>&) noexcept {}
+    void construct(T* p) noexcept { ::new (static_cast<void*>(p)) T; }
+};
+template<class T> using ProjectionTable = std::vector<T, ProjectionAllocator<T>>;
 struct Published {
     // Creation order of publications in this process (reader pinning compares it).
     std::uint64_t serial=0;
@@ -132,8 +144,8 @@ struct Published {
     MAOniColonyStatus status{};
     std::vector<MAOniColonyCellView> views;
     // The presentation's readings, in cell order, made with the views.
-    std::vector<MAOniColonyReading> readings;
-    std::vector<MAOniColonyConstituent> parts;
+    ProjectionTable<MAOniColonyReading> readings;
+    ProjectionTable<MAOniColonyConstituent> parts;
     // Where each 1024-cell block's readings and parts start (blocks + 1
     // entries), for the next projection's reuse of unchanged blocks.
     std::vector<std::uint32_t> block_readings, block_parts;
@@ -906,8 +918,8 @@ long double parcel_energy(const MacFluidParcel& p) {
 std::atomic<std::size_t> refused_reading{SIZE_MAX}; // control hook: a rect cell whose reading throws
 struct Projection {
     std::vector<MAOniColonyCellView> views;
-    std::vector<MAOniColonyReading> readings;
-    std::vector<MAOniColonyConstituent> parts;
+    ProjectionTable<MAOniColonyReading> readings;
+    ProjectionTable<MAOniColonyConstituent> parts;
     std::vector<std::uint32_t> block_readings, block_parts;
     bool refused_reading = false;
     std::size_t blocks = 0, reused_blocks = 0, reused_cells = 0;
