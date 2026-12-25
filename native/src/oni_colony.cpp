@@ -122,9 +122,9 @@ struct NativeArenaFrame {
     std::uint64_t ticket=0, captures=1;
     std::vector<MAOniColonyNativeSampleCell> cells;
 };
-// The join assigns every reading and constituent exactly once, before
-// publication. Default-initialize those two output arrays, leaving their
-// first write on the worker that fills each range. Views still need zeroes.
+// Each worker initializes its entire range before publication. Reused
+// views are copied in full, and fresh views and walls start from zero.
+// Default initialization avoids a serial first write to all three tables.
 template<class T> struct ProjectionAllocator : std::allocator<T> {
     static_assert(std::is_trivial_v<T>);
     ProjectionAllocator() = default;
@@ -142,7 +142,7 @@ struct Published {
     MAOniColonyConfig config{};
     double booked_mass_kg=0, booked_heat_j=0;
     MAOniColonyStatus status{};
-    std::vector<MAOniColonyCellView> views;
+    ProjectionTable<MAOniColonyCellView> views;
     // The presentation's readings, in cell order, made with the views.
     ProjectionTable<MAOniColonyReading> readings;
     ProjectionTable<MAOniColonyConstituent> parts;
@@ -917,7 +917,7 @@ long double parcel_energy(const MacFluidParcel& p) {
 }
 std::atomic<std::size_t> refused_reading{SIZE_MAX}; // control hook: a rect cell whose reading throws
 struct Projection {
-    std::vector<MAOniColonyCellView> views;
+    ProjectionTable<MAOniColonyCellView> views;
     ProjectionTable<MAOniColonyReading> readings;
     ProjectionTable<MAOniColonyConstituent> parts;
     std::vector<std::uint32_t> block_readings, block_parts;
@@ -1009,7 +1009,7 @@ Projection project(const Session& s, const MacClosedWorld& w) {
         const auto& ps = previous->world->state();
         if (ps.grid.walls[i] != st.grid.walls[i]) return false;
         // A wall always has the default view and no reading.
-        if (st.grid.walls[i]) { ++reused_cells[block]; return true; }
+        if (st.grid.walls[i]) { views[i] = {}; ++reused_cells[block]; return true; }
         if (!st.occupied_volumes_m3.empty() &&
             std::memcmp(&st.occupied_volumes_m3[i], &ps.occupied_volumes_m3[i], sizeof(double)) != 0) return false;
         // Same stamp: the same value, unread (mac_cell_store.hpp).
@@ -1035,6 +1035,7 @@ Projection project(const Session& s, const MacClosedWorld& w) {
     };
     const auto project_cell = [&](std::size_t i, std::size_t block) {
         auto& v = views[i];
+        v = {};
         if (st.grid.walls[i]) return;
         v.flags = MA_ONI_COLONY_VIEW_OWNED; v.element_index = s.config.vacuum_index;
         const auto& m = st.cells[i].mixture;

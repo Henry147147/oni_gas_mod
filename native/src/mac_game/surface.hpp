@@ -1,7 +1,6 @@
 #pragma once
 #include "flow_local.hpp"
 #include "height_flux.hpp"
-#include <optional>
 namespace ma::experimental::game_kernel {
 struct SurfaceResult {
   State state;
@@ -29,6 +28,7 @@ struct SurfaceScratch {
   std::vector<std::size_t> normal_start;
   std::vector<std::pair<std::uint64_t, double>> normal_phases;
   std::vector<std::size_t> parent;
+  std::vector<std::uint8_t> registered;
   // A cluster root's place in the cluster list (read only at roots).
   std::vector<std::size_t> cluster_of;
   std::vector<std::vector<std::size_t>> liquid_x, liquid_y;
@@ -153,7 +153,7 @@ sharpen(const ma::experimental::MacGrid &source,
           passives[i].emplace_back(initial.passives.species[a],
                                    initial.passives.mass[a]);
       if (!g.wall[i])
-        geometry_into(geom[i], species, cells[i], energy[i], g.V, gravity,
+        geometry_into<true>(geom[i], species, cells[i], energy[i], g.V, gravity,
                       &eos[i]);
       else {
         geom[i].liquid = false;
@@ -260,19 +260,20 @@ sharpen(const ma::experimental::MacGrid &source,
     std::uint64_t chosen = gas_group;
     std::size_t donor = 0, target = 0;
     double volume = 0;
-    // Per-thread capacity for the lists below; each is cleared first.
-    thread_local std::vector<std::uint64_t> groups;
-    groups.clear();
-    for (const auto &phase : geom[l].phases)
-      if (phase.identity != gas_group)
-        groups.push_back(phase.identity);
-    for (const auto &phase : geom[r].phases)
-      if (phase.identity != gas_group)
-        groups.push_back(phase.identity);
-    std::sort(groups.begin(), groups.end());
-    groups.erase(std::unique(groups.begin(), groups.end()), groups.end());
-    for (const auto group : groups) {
-      const double vl = phase_volume(l, group), vr = phase_volume(r, group);
+    // The volume-only geometries are already in identity order. Walk
+    // their union once, keeping the original tie break on equal requests.
+    const auto &left_phases = geom[l].phases, &right_phases = geom[r].phases;
+    const bool multiple =
+        left_phases.size() > 1 || right_phases.size() > 1 ||
+        left_phases.front().identity != right_phases.front().identity;
+    std::size_t ia = 0, ib = 0;
+    while (ia < left_phases.size() || ib < right_phases.size()) {
+      const auto group = std::min(ia < left_phases.size() ? left_phases[ia].identity : gas_group,
+                                  ib < right_phases.size() ? right_phases[ib].identity : gas_group);
+      const double vl = ia < left_phases.size() && left_phases[ia].identity == group
+                            ? left_phases[ia++].volume : 0.;
+      const double vr = ib < right_phases.size() && right_phases[ib].identity == group
+                            ? right_phases[ib++].volume : 0.;
       if (vl == vr)
         continue;
       const auto from = vl < vr ? l : r, to = vl < vr ? r : l;
@@ -290,7 +291,7 @@ sharpen(const ma::experimental::MacGrid &source,
       // edge every tick, cancelling the flow that spreads it. Gas-liquid
       // faces keep the mean: this rule there lifted the profile-12 boiling
       // control's peak pressure past its bound.
-      const double weight = normal_sharpening && x_axis && groups.size() > 1
+      const double weight = normal_sharpening && x_axis && multiple
           ? std::min(height_weight(l, group, x_axis, true), height_weight(r, group, x_axis, true))
           : .5 * (height_weight(l, group, x_axis) + height_weight(r, group, x_axis));
       const double requested =
@@ -385,11 +386,17 @@ sharpen(const ma::experimental::MacGrid &source,
       std::vector<double> momentum;
       std::vector<Receipt> walls;
     };
-    const auto trial = [&](double theta) -> std::optional<Trial> {
-      std::vector<Local> local;
-      local.reserve(touched.size());
+    // A rejected limiter probe must leave the last successful trial
+    // intact. Recycle both sets of inventories between faces on this worker.
+    thread_local Trial first, second;
+    const auto trial = [&](double theta, Trial &result) {
+      auto &local = result.rows;
+      local.resize(touched.size());
+      result.walls.clear();
+      std::size_t nrow = 0;
       for (const auto i : touched) {
-        Local row;
+        auto &row = local[nrow++];
+        row.inventory.clear();
         row.i = i;
         row.energy = energy[i];
         row.mass = mass[i];
@@ -409,7 +416,7 @@ sharpen(const ma::experimental::MacGrid &source,
             if (change != delta.cend() && change->first == key)
               value += (i == donor ? 1 : -1) * theta * (change++)->second;
             if (value < 0 || !std::isfinite(value))
-              return std::nullopt;
+              return false;
             if (value > 0) {
               row.inventory.emplace_back(key, value);
               row.mass += value;
@@ -418,7 +425,6 @@ sharpen(const ma::experimental::MacGrid &source,
           row.energy +=
               (i == donor ? 1 : -1) * theta * (back_energy - forward_energy);
         }
-        local.push_back(std::move(row));
       }
       const auto find = [&](std::size_t i) -> Local & {
         for (auto &row : local)
@@ -439,7 +445,6 @@ sharpen(const ma::experimental::MacGrid &source,
           return 0.;
         return updated ? find(i).mass : mass[i];
       };
-      Trial result;
       if (!carry_momentum)
         for (const auto &[x, f] : faces) {
           const auto a = (x ? g.xl : g.yl)[f], b = (x ? g.xr : g.yr)[f];
@@ -449,7 +454,7 @@ sharpen(const ma::experimental::MacGrid &source,
           const double I0 = .5 * (m(a, false) + m(b, false)),
                        I1 = .5 * (m(a, true) + m(b, true));
           if (!(I0 > 0 && I1 > 0))
-            return std::nullopt;
+            return false;
           const double heat = .5 * j * (j / I0) - .5 * j * (j / I1),
                        sum = m(a, true) + m(b, true);
           if (a != k::none && !g.wall[a])
@@ -510,7 +515,7 @@ sharpen(const ma::experimental::MacGrid &source,
           carry(t, d, donor, backward);
         }
         if (!valid)
-          return std::nullopt;
+          return false;
         for (std::size_t n = 0; n < faces.size(); ++n) {
           const auto [x, f] = faces[n];
           const double j0 = (x ? JX : JY)[f], j1 = next[n];
@@ -520,7 +525,7 @@ sharpen(const ma::experimental::MacGrid &source,
           const double I0 = .5 * (m(a, false) + m(b, false)),
                        I1 = .5 * (m(a, true) + m(b, true));
           if ((j0 != 0 && !(I0 > 0)) || !(I1 > 0))
-            return std::nullopt;
+            return false;
           const double heat = (j0 == 0 ? 0. : .5 * j0 * (j0 / I0)) -
                               (j1 == 0 ? 0. : .5 * j1 * (j1 / I1)),
                        sum = m(a, true) + m(b, true);
@@ -546,22 +551,21 @@ sharpen(const ma::experimental::MacGrid &source,
               g.V);
         }
       } catch (const std::runtime_error &) {
-        return std::nullopt;
+        return false;
       }
-      result.rows = std::move(local);
-      return result;
+      return true;
     };
     double accepted = 1;
-    auto candidate = trial(1);
+    Trial *candidate = trial(1, first) ? &first : nullptr;
     if (!candidate) {
       ++counts.limited;
       double low = 0, high = 1;
       for (unsigned iteration = 0; iteration < 12; ++iteration) {
         const double middle = .5 * (low + high);
-        auto value = trial(middle);
-        if (value) {
+        Trial &probe = candidate == &first ? second : first;
+        if (trial(middle, probe)) {
           low = middle;
-          candidate = std::move(value);
+          candidate = &probe;
         } else
           high = middle;
       }
@@ -636,11 +640,11 @@ sharpen(const ma::experimental::MacGrid &source,
     for (auto &row : candidate->rows) {
       if (!row.changed) continue;
       if (row.i == donor || row.i == target)
-        cells[row.i] = std::move(row.inventory);
+        cells[row.i].swap(row.inventory);
       mass[row.i] = row.mass;
       energy[row.i] = row.energy;
       eos[row.i] = row.eos;
-      geometry_into(geom[row.i], species, cells[row.i], energy[row.i], g.V,
+      geometry_into<true>(geom[row.i], species, cells[row.i], energy[row.i], g.V,
                     gravity, &row.eos);
     }
     ++counts.faces;
@@ -672,20 +676,30 @@ sharpen(const ma::experimental::MacGrid &source,
     return l != k::none && r != k::none && !g.closed(!x, f) &&
            geom[l].liquid && geom[r].liquid;
   };
+  // Every correction involving a cell touches the same neighbours.
+  // Union that footprint once per endpoint, even when all four faces
+  // participate. Both endpoints of each action still share one cluster.
+  auto &registered = scratch.registered;
+  registered.assign(g.N, 0);
+  const auto register_cell = [&](std::size_t i) {
+    if (registered[i]) return;
+    registered[i] = 1;
+    const auto neighbour = [&](k::Index cell, bool x, std::size_t f) {
+      if (cell != k::none && !g.wall[cell] &&
+          (carry_momentum || (x ? initial.jx : initial.jy)[f] != 0))
+        unite(i, cell);
+    };
+    neighbour(g.xl[g.left_face(i)], true, g.left_face(i));
+    neighbour(g.xr[g.right_face(i)], true, g.right_face(i));
+    neighbour(g.yl[g.bottom_face(i)], false, g.bottom_face(i));
+    neighbour(g.yr[g.top_face(i)], false, g.top_face(i));
+  };
   const auto register_face = [&](bool x, std::size_t f) {
     const auto l = (x ? g.xl : g.yl)[f], r = (x ? g.xr : g.yr)[f];
     actions.push_back({x, f});
     unite(l, r);
-    for (const auto i : {l, r})
-      for (const auto &edge :
-           {std::pair{true, g.left_face(i)}, std::pair{true, g.right_face(i)},
-            std::pair{false, g.bottom_face(i)},
-            std::pair{false, g.top_face(i)}})
-        if (carry_momentum || (edge.first ? initial.jx : initial.jy)[edge.second] != 0)
-          for (const auto cell : {(edge.first ? g.xl : g.yl)[edge.second],
-                                  (edge.first ? g.xr : g.yr)[edge.second]})
-            if (cell != k::none && !g.wall[cell])
-              unite(l, cell);
+    register_cell(l);
+    register_cell(r);
   };
   // Liquid/liquid faces are found in row blocks, then registered in face
   // order: x faces, then y faces.

@@ -24,7 +24,9 @@ struct Geometry {
 };
 // Writes the geometry of an inventory into `result`, reusing the capacity of
 // its phase list.
-template <class Inventory>
+// Sharpening reads only liquid volumes by identity. The transport remap
+// also needs gas, density order and the energy in each phase.
+template <bool liquid_volumes_only = false, class Inventory>
 inline void geometry_into(Geometry &result, const std::vector<Species> &species,
                           const Inventory &inventory, double energy,
                           double volume, double gravity,
@@ -47,6 +49,10 @@ inline void geometry_into(Geometry &result, const std::vector<Species> &species,
   auto &phases = result.phases;
   for (const auto &[key, mass] : inventory) {
     const auto &s = species[key];
+    if constexpr (liquid_volumes_only) {
+      if (s.gas)
+        continue;
+    }
     const auto group = phase_group(species, key);
     auto at = std::lower_bound(
         phases.begin(), phases.end(), group,
@@ -54,19 +60,23 @@ inline void geometry_into(Geometry &result, const std::vector<Species> &species,
     if (at == phases.end() || at->identity != group)
       at = phases.insert(at, GeometricPhase{group});
     auto &phase = *at;
-    phase.mass += mass;
     const double partial_volume =
         s.gas ? (eos.nR > 0 && eos.pressure > 0
                      ? mass * R / s.molar_mass * eos.temperature / eos.pressure
                      : 0)
               : mass / s.rho0 * liquid_volume_fraction(s,eos.pressure);
     phase.volume += partial_volume;
+    if constexpr (liquid_volumes_only)
+      continue;
+    phase.mass += mass;
     phase.energy +=
         mass *
         (s.offset + s.cv * eos.temperature +
          (s.gas ? 0
                 : liquid_specific_elastic(s,eos.pressure)));
   }
+  if constexpr (liquid_volumes_only)
+    return;
   // The identity order already puts gas last. A single liquid phase,
   // including a liquid under gas, has no density comparisons to make.
   const auto liquids_end = phases.back().identity == gas_group ? phases.end() - 1 : phases.end();
