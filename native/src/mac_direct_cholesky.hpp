@@ -114,8 +114,10 @@ struct Factor {
 // diagonal[old], off[CSR position] = A(old row, old column) off the diagonal.
 // False on a pivot that is not positive and finite.
 inline bool factor(const Symbolic& s, const Graph& g, const std::vector<double>& diagonal, const std::vector<double>& off, Factor& f) {
-    f.Lx.assign(s.Lp.back(), 0); f.Li.assign(s.Lp.back(), 0);
-    f.x.assign(s.n, 0); f.mark.assign(s.n, absent); f.fill.assign(s.n, 0); f.stack.resize(s.n);
+    // The diagonal starts each column with fill=1. Updates only read
+    // its written prefix, even when a previous factor failed at a pivot.
+    f.Lx.resize(s.Lp.back()); f.Li.resize(s.Lp.back());
+    f.x.assign(s.n, 0); f.mark.assign(s.n, absent); f.fill.resize(s.n); f.stack.resize(s.n);
     for (std::size_t k = 0; k < s.n; ++k) {
         auto top = s.n;
         f.mark[k] = k;

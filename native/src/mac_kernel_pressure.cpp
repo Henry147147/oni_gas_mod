@@ -539,7 +539,13 @@ PressureSolveResult solve_cached_component(CacheImpl& cache, const CacheImpl::Co
     auto& direction = cache.direction; auto& product = cache.product;
     pressure.assign(count, 0); residual.resize(count); z.resize(count); direction.resize(count); product.resize(count);
     PressureSolveResult result{{}, 0, 0};
-    const double threshold = std::max(absolute, relative * std::sqrt(reduce([&](std::size_t i) { return static_cast<long double>(B[i]) * B[i]; })));
+    // Pressure starts at zero, so the initial residual is the RHS.
+    // Use the same blocked norm for both the initial test and tolerance.
+    result.residual_norm = std::sqrt(reduce([&](std::size_t i) {
+        residual[i] = B[i];
+        return static_cast<long double>(B[i]) * B[i];
+    }));
+    const double threshold = std::max(absolute, relative * result.residual_norm);
     require_finite(threshold, "pressure convergence threshold");
     result.residual_threshold = threshold;
     const auto true_residual = [&] {
@@ -549,7 +555,6 @@ PressureSolveResult solve_cached_component(CacheImpl& cache, const CacheImpl::Co
             return static_cast<long double>(residual[i]) * residual[i];
         }));
     };
-    true_residual();
     if (result.residual_norm <= threshold) return result;
     // IncompleteCholesky::factor on the cached sparsity.
     bool ic = component.degree_ok;
