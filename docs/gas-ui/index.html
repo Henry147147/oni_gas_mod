@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171c27">
+<link rel="icon" href="data:,">
+<title>Gas readouts · Mixed Atmospheres</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f6f5f8;--muted:#bac2d2;--aqua:#8fe4d6;--paper:#3b3b48;--edge:#565666}
+body{margin:0;background:#171c27;color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main,header,footer{width:min(1280px,93%);margin:auto}
+header{display:flex;align-items:center;gap:13px;padding:25px 0 20px;border-bottom:1px solid #354051}
+header svg{width:34px;height:34px}
+header strong{letter-spacing:.02em}
+header span{margin-left:auto;font-size:12px;text-transform:uppercase;letter-spacing:.14em;color:var(--aqua)}
+h1{font-size:clamp(30px,4vw,46px);font-weight:720;letter-spacing:-.045em;line-height:1.1;margin:28px 0 10px}
+p{margin:0;color:var(--muted)}
+.controls{display:flex;align-items:end;flex-wrap:wrap;gap:16px 24px;margin:25px 0 26px}
+.tools{display:flex;align-items:center;gap:3px;background:#0f141d;border:1px solid #394354;padding:4px;border-radius:9px;width:fit-content}
+.group{display:flex;flex-direction:column;gap:6px}
+.group:last-child{margin-left:auto}
+.caption{font-size:12px;color:#c6cdd9;font-weight:650;letter-spacing:.04em}
+button,select{background:transparent;font:inherit;font-size:14px;cursor:pointer;color:#c8cfdd;font-weight:600}
+button{min-height:35px;padding:6px 14px;border-radius:5px;border:0}
+button:hover{background:#323b4d;color:white}
+button[aria-pressed=true]{background:#8fe4d6;color:#0c302f}
+select{background:#212836;color:white;border:1px solid #485367;border-radius:8px;min-height:45px;padding:0 32px 0 14px}
+button:focus-visible,select:focus-visible{outline:3px solid #ffd099;outline-offset:3px}
+#comparison{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:start}
+#comparison.single{grid-template-columns:minmax(0,425px);justify-content:center}
+article{min-width:0}
+.intro{display:grid;grid-template-columns:34px 1fr;align-items:center;gap:0 11px;margin-bottom:14px}
+.letter{display:grid;place-items:center;width:34px;height:34px;background:#273e43;border:1px solid #4e7b79;color:var(--aqua);font-weight:750;border-radius:8px;grid-row:span 2}
+h2{font-size:18px;font-weight:650;letter-spacing:-.015em;margin:0}
+.intro p{font-size:13px}
+.preview{position:relative;border-radius:11px;overflow:hidden;background:#243346;box-shadow:0 0 0 1px #415063;isolation:isolate;padding:60px 17px 23px}
+.preview::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#16243240,#131c2c84)}
+.scene{position:absolute;inset:0;z-index:-1;width:100%;height:100%}
+.marker{position:absolute;top:7px;left:calc(50% - 22px);width:44px;height:44px;border:2px dashed #ffeda4;background:#f6ed9324}
+.marker svg{position:absolute;width:22px;height:29px;right:-12px;bottom:-9px;filter:drop-shadow(1px 2px 1px #161e29)}
+.panel{box-shadow:0 4px 18px #0c0c1b77,0 0 0 2px #191d2e;background:var(--paper);border-radius:4px;overflow:hidden;font:14px/1.35 Arial,sans-serif;font-variant-numeric:tabular-nums}
+.strip{display:flex;justify-content:space-between;align-items:center;background:#715669;padding:9px 14px;font-size:16px;font-weight:700}
+.strip small{font-size:13px;font-weight:400}
+.state{padding:11px 14px 10px;display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between;color:#f3f3fc}
+.warning{display:flex;align-items:baseline;gap:7px;padding:8px 14px;background:#503f41;color:#ffdaa5;font-weight:600;font-size:14px}
+.ok{background:#334d4b;color:#adf2d4}
+.rows{padding:0 14px 4px}
+.row{display:grid;column-gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--edge)}
+.row:last-child{border:none}
+strong.gas{font-size:17px;line-height:1.22;font-weight:700;overflow-wrap:anywhere}
+.note{font-size:12px;color:#d3d4e1;font-weight:400}
+.toxic{color:#ffcd91}
+.stats{font-size:13px;color:#d1d2df;margin-top:3px}
+.percent,.mass{text-align:right;white-space:nowrap}
+.percent{font-weight:700}
+.legend{color:#c3c4d4;font-size:12px;padding:9px 0 5px}
+.A .row{padding:9px 0}
+.A .row .stats{display:flex;flex-wrap:wrap;gap:0 .6em}
+.B .row,.B .legend{grid-template-columns:minmax(0,1fr) minmax(62px,auto) 68px}
+.B .row{padding:9px 0}
+.B .legend{display:grid;gap:8px}
+.B strong.gas{font-size:16px}
+.B .stats{grid-column:1/-1;font-size:12px;display:flex;gap:10px}
+.B .percent,.B .mass{font-size:13px}
+.C .row{grid-template-columns:1fr auto;position:relative;padding:10px 0}
+.C .row strong{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.C .row strong::before{content:"";width:9px;height:9px;background:var(--color);border-radius:100%}
+.C .row .percent{color:var(--color)}
+.C .stats{grid-column:1/-1;padding-left:17px}
+.bar{height:9px;width:100%;overflow:hidden;border-radius:3px;display:flex;margin:11px 0 1px;background:#202638}
+.bar i{background:var(--color);height:100%}
+.C .bar+.legend{padding-top:6px}
+.hover .row{grid-template-columns:1fr auto}
+.hover .B .row{grid-template-columns:minmax(0,1fr) 68px}
+.hover .A .row{grid-template-columns:1fr;gap:3px}
+.hover .A .percent{text-align:left;font-weight:400;color:#d1d2df}
+.hover .C .row{border:none;padding:7px 0}
+.hover .C .row::after{content:"";height:3px;grid-column:1/-1;margin:6px 0 0 17px;border-radius:2px;background:linear-gradient(to right,var(--color) var(--share),#515160 var(--share))}
+.hover .panel{background:#292935f7}
+.hover .strip{background:#464259}
+.explain{font-size:14px;line-height:1.55;margin:20px 0 0}
+footer{border-top:1px solid #354051;margin-top:26px;padding:20px 0 38px;font-size:14px}
+footer b{color:#f5f8fa}
+@media(max-width:1090px){
+#comparison{gap:12px}.preview{padding-inline:10px}.rows{padding-inline:10px}.strip,.state,.warning{padding-inline:10px}
+.B .row,.B .legend{grid-template-columns:minmax(0,1fr) 56px 62px;gap:4px}
+.B .mass,.B .percent{font-size:12px}.intro{min-height:59px}
+}
+@media(max-width:905px){
+#comparison{grid-template-columns:minmax(0,450px);justify-content:center;gap:30px}
+.controls{gap:12px 18px}.group:last-child{margin-left:0}
+main,header,footer{width:min(94%,640px)}.intro{min-height:0}
+.preview{padding-inline:16px}.rows{padding-inline:13px}
+.B .row,.B .legend{grid-template-columns:minmax(0,1fr) 64px 68px;gap:6px}
+.B .mass,.B .percent{font-size:13px}
+}
+@media(max-width:500px){
+main,header,footer{width:91%}header{padding:17px 0}header span{font-size:10px;letter-spacing:.07em}header strong{font-size:14px}
+h1{margin-top:21px}p{font-size:15px}.controls{margin:20px 0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.group{grid-column:span 2}.group:last-child{margin:0}.tools{width:100%}.tools button{flex:1;min-height:38px;padding-inline:8px}
+.preview{padding-inline:11px}.rows{padding-inline:11px}.B .row,.B .legend{grid-template-columns:minmax(0,1fr) 60px 62px}
+.B .mass,.B .percent{font-size:12px}.B .stats{flex-wrap:wrap;gap:2px 10px}
+}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
+<rect width="44" height="44" fill="#2c4052"/>
+<path d="M0 44V0H44" stroke="#4e667b" stroke-width="1.3" fill="none"/>
+<path d="M3 4H9M3 4V10" stroke="#526775" stroke-width="1.1"/>
+</pattern>
+<pattern id="pipe" width="320" height="318" patternUnits="userSpaceOnUse">
+<path d="M-14 23H59Q75 23 75 39V275Q75 294 93 294H242Q263 294 263 275V41Q263 23 280 23H344" stroke="#1c2a39" stroke-width="21" fill="none"/>
+<path d="M-14 23H59Q75 23 75 39V275Q75 294 93 294H242Q263 294 263 275V41Q263 23 280 23H344" stroke="#60798c" stroke-width="14" fill="none"/>
+<path d="M-14 20H59Q72 20 72 39V275Q72 291 93 291H242Q260 291 260 275V41Q260 20 280 20H344" stroke="#87a2b1" stroke-width="3" fill="none"/>
+<g stroke="#213549" stroke-width="2" fill="#7f8d99">
+<rect x="24" y="12" width="10" height="22" rx="2"/><rect x="293" y="12" width="10" height="22" rx="2"/>
+</g>
+<g fill="#8cdce1" fill-opacity=".38"><circle cx="142" cy="17" r="3"/><circle cx="194" cy="32" r="4"/><circle cx="174" cy="19" r="2"/><circle cx="130" cy="41" r="2"/></g>
+</pattern>
+<symbol id="scene"><rect width="100%" height="100%" fill="url(#grid)"/><rect width="100%" height="100%" fill="url(#pipe)" opacity=".68"/></symbol>
+</defs>
+</svg>
+<header>
+<svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><g stroke="#8fe4d6" stroke-width="2.5"><path d="M9 12 21 6l7 18-15 5L9 12Z"/><circle fill="#171c27" cx="8" cy="12" r="5.5"/><circle fill="#8fe4d6" cx="22" cy="6" r="3.5"/><circle fill="#171c27" cx="27" cy="24" r="6"/><circle fill="#8fe4d6" cx="12" cy="29" r="3.5"/></g></svg>
+<strong>Mixed Atmospheres</strong><span>UI preview</span>
+</header>
+<main>
+<h1>Which readout is easiest to scan?</h1>
+<p>Try finding the chlorine in each version. Switch tiles to see how the same layout handles a trace.</p>
+<div class="controls">
+<label class="group"><span class="caption">Sample tile</span>
+<select id="tile"><option value="mixed">Industrial room · 7 gases</option><option value="vacuum">Pump room · trace chlorine</option><option value="clean">Living quarters · 3 gases</option></select></label>
+<div class="group"><span class="caption">In-game view</span>
+<div class="tools" role="group" aria-label="In-game view"><button data-view="selected">Selected tile</button><button data-view="hover">Cursor hover</button></div></div>
+<div class="group"><span class="caption">Layout</span>
+<div class="tools" role="group" aria-label="Compare layouts"><button data-design="all">Compare</button><button data-design="A">A</button><button data-design="B">B</button><button data-design="C">C</button></div></div>
+</div>
+<div id="comparison" aria-live="polite"></div>
+<p class="explain" id="explain"></p>
+</main>
+<footer><p><b>Have a favorite?</b> Reply with A, B or C and the sample tile you tried. You can also share the current view by copying its URL.</p></footer>
+<script>
+const gases = {
+  Oxygen:[31.9988,'#91e5ff'], 'Polluted oxygen':[31.9988,'#bce5a3'], Hydrogen:[2.016,'#f7a7ce'],
+  'Carbon dioxide':[44.0095,'#cdbeff'], Chlorine:[70.906,'#e0ed85'], 'Natural gas':[16.043,'#ffc088'], 'Sour gas':[34.08,'#f6a699']
+};
+const samples = {
+  mixed:{temp:32.4,pressure:103400,warning:'Unsafe · toxic gases exceed 5%',composition:{Oxygen:55,'Polluted oxygen':17,Hydrogen:11,'Natural gas':8,Chlorine:6,'Carbon dioxide':2.97,'Sour gas':.03}},
+  vacuum:{temp:24.7,pressure:13.4,warning:'Unsafe · low oxygen pressure',composition:{Oxygen:85,'Carbon dioxide':14.999999,Chlorine:.000001}},
+  clean:{temp:22.1,pressure:101300,warning:'',composition:{Oxygen:97,'Polluted oxygen':2.8,'Carbon dioxide':.2}}
+};
+const names = {A:['Bold names','Each gas leads its own text block.'], B:['Aligned columns','Compare amounts across rows.'], C:['Color key','Match each gas to its share of the bar.']};
+const tile = document.querySelector('#tile');
+const comparison = document.querySelector('#comparison');
+let view = 'selected', design = 'all';
+const fmt = n => Number(n.toPrecision(3)).toString().replace('e-', 'e−');
+function mass(g) {
+  for(const [scale, unit] of [[1000,'kg'], [1,'g'], [.001,'mg'], [.000001,'µg'], [.000000001,'ng']])
+    if(g >= scale) return fmt(g/scale)+' '+unit;
+  return fmt(g*1e9)+' ng';
+}
+const pressure = pa => pa >= 1000 ? fmt(pa/1000)+' kPa' : fmt(pa)+' Pa';
+function compose(sample) {
+  const total = sample.pressure/(8.314462618*(sample.temp+273.15));
+  return Object.entries(sample.composition).map(([name,pct]) => {
+    const [molarMass,color] = gases[name], mol=total*pct/100;
+    return {name,pct,color,mol,grams:mol*molarMass,partial:sample.pressure*pct/100,trace:pct<.1,toxic:['Chlorine','Sour gas'].includes(name)};
+  });
+}
+function row(g,id) {
+  const note = (g.trace?' <span class="note">trace</span>':'')+(g.toxic?' <span class="note toxic">toxic</span>':'');
+  const name = '<strong class="gas">'+g.name+note+'</strong>';
+  const share = '<span class="percent">'+(g.pct>99.9&&g.pct<100?'&lt;100':fmt(g.pct))+'%</span>';
+  const amount = '<span class="mass">'+mass(g.grams)+'</span>';
+  const extra = fmt(g.mol)+' mol · '+pressure(g.partial);
+  let content = name+share;
+  if(view==='selected'){
+    if(id==='A')content=name+'<div class="stats"><span>'+fmt(g.pct)+'% · '+mass(g.grams)+'</span><span>'+extra+'</span></div>';
+    if(id==='B')content=name+share+amount+'<div class="stats">'+extra+'</div>';
+    if(id==='C')content=name+share+'<div class="stats">'+mass(g.grams)+' · '+extra+'</div>';
+  }
+  return '<div class="row" style="--color:'+g.color+';--share:'+g.pct+'%">'+content+'</div>';
+}
+function render() {
+  const sample = samples[tile.value], all = compose(sample), selected = view==='selected';
+  const shown = all.filter(g=>selected||!g.trace);
+  comparison.className = view+(design==='all'?'':' single');
+  const total = mass(all.reduce((sum,g)=>sum+g.grams,0));
+  const warning = sample.warning||'Breathable';
+  const bar = '<div aria-hidden="true" class="bar">'+all.map(g=>'<i style="width:'+g.pct+'%;--color:'+g.color+'"></i>').join('')+'</div>';
+  comparison.innerHTML = (design==='all'?['A','B','C']:[design]).map(id=>{
+    const legend=id==='B' ? '<div class="legend"><span>Gas</span><span class="percent">Mole %</span>'+(selected?'<span class="mass">Mass</span>':'')+'</div>' : '<div class="legend">Composition by moles</div>';
+    return '<article class="'+id+'"><div class="intro"><span class="letter">'+id+'</span><h2>'+names[id][0]+'</h2><p>'+names[id][1]+'</p></div>'+
+      '<div class="preview"><svg class="scene" aria-hidden="true"><use href="#scene"/></svg><div class="marker" aria-hidden="true"><svg viewBox="0 0 24 30"><path d="M2 2L21 17H13L18 27L13 29L8 19L2 25Z" fill="white" stroke="#152130" stroke-width="2"/></svg></div>'+
+      '<div class="panel"><div class="strip">Gas mixture<small>'+(selected?'Selected tile':'Hover')+'</small></div>'+
+      '<div class="state"><span>'+pressure(sample.pressure)+'</span><span>'+sample.temp+' °C</span><span>'+total+'</span></div>'+
+      '<div class="warning '+(sample.warning?'':'ok')+'">'+(sample.warning?'⚠':'✓')+' '+warning+'</div>'+
+      '<div class="rows">'+(id==='C'?bar:'')+legend+shown.map(g=>row(g,id)).join('')+'</div></div></div></article>';
+  }).join('');
+  document.querySelector('#explain').textContent = selected ?
+    'Selected tiles show every gas, including traces. Percentages are by moles. Each row also shows mass, moles and partial pressure. The temperature applies to the whole tile.' :
+    'Hover shows the main gases and breathing warnings. Select the tile for trace amounts and full measurements.';
+  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
+  document.querySelectorAll('[data-design]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.design===design));
+}
+function readHash(){
+  const params=new URLSearchParams(location.hash.slice(1));
+  tile.value=Object.hasOwn(samples,params.get('tile'))?params.get('tile'):'mixed';
+  view=params.get('view')==='hover'?'hover':'selected';
+  design=Object.hasOwn(names,params.get('design'))?params.get('design'):'all';
+  render();
+}
+function change(){
+  location.hash=new URLSearchParams({tile:tile.value,view,design});
+  render();
+}
+tile.onchange=change;
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;change()});
+document.querySelectorAll('[data-design]').forEach(b=>b.onclick=()=>{design=b.dataset.design;change()});
+window.onhashchange=readHash;
+readHash();
+</script>
+</body>
+</html>
