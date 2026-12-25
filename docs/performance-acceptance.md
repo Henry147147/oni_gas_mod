@@ -540,6 +540,38 @@ the fixed physics gates before reviewing any reference update. For a capture
 with uninterrupted per-frame reference images, `ma_oni_colony_replay` reports
 the first differing frame and state byte ([continuation checks](colony-owner.md#saves)).
 
+### Pool evacuation and the 1.16.3 reference
+
+The [surface gas fix](../native/MAC_GAME_KERNEL.md#gas-trapped-at-a-pool-surface-during-evacuation)
+changes how a pool expands into vacuum. With that change alone, the six
+generated cases and four replays retained their final fingerprints. For
+the other two, we repeated the old and corrected builds and compared the
+final cell views. Both old fingerprints matched the original reference
+and both corrected fingerprints repeated.
+
+| Replay | Original | With pool evacuation | Changed views |
+| --- | --- | --- | ---: |
+| Published, November 19 | `cc5e775499184621` | `03f8584f29b78a75` | 17 / 256,944 |
+| Spaced Out, full surface | `3497d568eb018f86` | `eaccfe186099c640` | 1,353 / 223,744 |
+
+In the first case every difference was in x 104–118, y 37–38. Two vacuum
+cells gained gas, and twelve liquid-only cells gained a gas phase. The
+counts of substeps and rejected attempts were identical. In the second
+case changes were confined to x 284–368, y 44–97. The displayed element
+changed in 13 cells, the flags in 46. It took 160 additional substeps
+and 60 more rejected attempts. The largest liquid fraction change was
+0.002031. Readings that appeared where there was vacuum are newly
+occupied cells, so their previous zero was not a temperature measurement.
+
+All twelve cases completed without faults. The largest relative errors
+were 6.627e-14 for mass and 2.309e-14 for energy. The optimized build
+matched the corrected build's checkpoints, final view bytes, iteration
+windows, substeps, rejections and errors in both changed cases. The
+three successive clean solver comparisons each matched 65 of 65
+registered cases. With the user's approval on 2026-12-25, only these two
+expected fingerprints changed. The input hashes, settings, worker count,
+frame windows, budgets and tolerances are unchanged.
+
 ## Game-free speed check and what sets the frame, 2026-11-16
 
 The user asked for 3× real time in the largest colonies the game offers,
