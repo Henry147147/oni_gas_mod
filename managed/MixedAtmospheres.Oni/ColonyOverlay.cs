@@ -11,7 +11,7 @@ namespace MixedAtmospheres.Oni
     // owner displaces its fluid at its next step). ONI's Grid.Element follows
     // only substance-change events, so a cell the owner left gets one.
     //
-    // A full pass also records the ownership runs of the views it read:
+    // The single-threaded pass also records the ownership runs of the views it read:
     // maximal stretches of view cells with one ownership whose public cells
     // are consecutive. While those views stay the published ones (the view
     // cache found no new frame: every paused or zero-time data request), the
@@ -21,14 +21,10 @@ namespace MixedAtmospheres.Oni
     // every write and event, and their order, are those of the full pass
     // (tools/OwnedSnapshotTests compares both with the original loop).
     //
-    // A full pass over a large rectangle is made in parts on several threads
-    // (it runs in the frame of every tick, 3 ms for the 260,000 views of a
-    // Spaced Out! cluster on one thread). Each part walks a stretch of the
-    // views exactly as the single loop does and keeps its own events and
-    // runs; a cell is written by the one part that holds its view, and the
-    // parts' events and runs are joined in view order, a run that crosses a
-    // boundary becoming one run again. MA_COLONY_OVERLAY_THREADS=1 keeps the
-    // single loop.
+    // Large frames use a parallel pass. Each part writes its own cells
+    // and collects its events for merging in view order. Both fresh and
+    // repeated views benefit from parallelism on these large grids.
+    // MA_COLONY_OVERLAY_THREADS=1 keeps the single loop.
     internal static unsafe class ColonyOverlay
     {
         internal struct Planes { internal float* Masses, Temperatures, Radiation; internal ushort* Elements; internal byte* Diseases; internal int* Germs; }
@@ -53,7 +49,7 @@ namespace MixedAtmospheres.Oni
         {
             internal Sim.SubstanceChangeInfo[] Changes = new Sim.SubstanceChangeInfo[64]; internal int ChangeCount;
             internal uint[] Cells = new uint[64]; internal float[] Rads = new float[64]; internal int Irradiated;
-            internal int[] Runs = new int[3 * 64]; internal int RunCount, Owned;
+            internal int Owned;
         }
         private static Part[] parts = Array.Empty<Part>();
         internal static long ParallelPasses { get; private set; }
@@ -127,35 +123,23 @@ namespace MixedAtmospheres.Oni
             {
                 Parallel.For(0, needed, threads, k =>
                 {
-                    var part = work[k]; part.ChangeCount = part.Irradiated = part.RunCount = part.Owned = 0;
-                    int end = Math.Min(views.Length, (k + 1) * size), runFirst = 0, runGlobal = 0, runLength = 0; var runOwned = false;
-                    void Run()
-                    {
-                        if (part.RunCount + 3 > part.Runs.Length) Array.Resize(ref part.Runs, part.Runs.Length * 2);
-                        part.Runs[part.RunCount] = runFirst; part.Runs[part.RunCount + 1] = runGlobal; part.Runs[part.RunCount + 2] = (runLength << 1) | (runOwned ? 1 : 0); part.RunCount += 3;
-                    }
+                    var part = work[k]; part.ChangeCount = part.Irradiated = part.Owned = 0;
+                    var end = Math.Min(views.Length, (k + 1) * size);
                     for (var i = k * size; i < end; ++i)
                     {
                         ref var view = ref views[i];
                         var isOwned = (view.Flags & OniNativeColony.ViewOwned) != 0;
                         var global = map[i];
-                        if (runLength != 0 && isOwned == runOwned && global == runGlobal + runLength) ++runLength;
-                        else
-                        {
-                            if (runLength != 0) Run();
-                            runFirst = i; runGlobal = global; runLength = 1; runOwned = isOwned;
-                        }
                         if (!isOwned) { Unowned(global, p.Elements, shown, ref part.Changes, ref part.ChangeCount); continue; }
                         ++part.Owned;
                         Owned(ref view, global, in p, shown, solid, ref part.Changes, ref part.ChangeCount, ref part.Cells, ref part.Rads, ref part.Irradiated);
                     }
-                    if (runLength != 0) Run();
                 });
             }
             catch (AggregateException error) when (error.InnerException != null)
             { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error.InnerException).Throw(); throw; }
             ++ParallelPasses;
-            var owned = 0; var count = 0;
+            var owned = 0;
             for (var k = 0; k < needed; ++k)
             {
                 var part = work[k]; owned += part.Owned;
@@ -171,14 +155,7 @@ namespace MixedAtmospheres.Oni
                     Array.Copy(part.Cells, 0, irradiatedCells, irradiatedCount, part.Irradiated); Array.Copy(part.Rads, 0, irradiatedRads, irradiatedCount, part.Irradiated);
                     irradiatedCount += part.Irradiated;
                 }
-                var from = 0;
-                // A run that crosses the boundary is one run, as the single loop makes it.
-                if (count != 0 && part.RunCount != 0 && (runs[count - 1] & 1) == (part.Runs[2] & 1) && part.Runs[1] == runs[count - 2] + (runs[count - 1] >> 1))
-                { runs[count - 1] = (((runs[count - 1] >> 1) + (part.Runs[2] >> 1)) << 1) | (runs[count - 1] & 1); from = 3; }
-                if (count + part.RunCount - from > runs.Length) Array.Resize(ref runs, Math.Max(runs.Length * 2, count + part.RunCount - from));
-                Array.Copy(part.Runs, from, runs, count, part.RunCount - from); count += part.RunCount - from;
             }
-            runCount = count; runViews = views; runMap = map;
             return owned;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

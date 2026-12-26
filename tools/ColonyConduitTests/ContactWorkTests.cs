@@ -23,6 +23,85 @@ static class ContactWorkTests
         stream.Position=0;using var reader=new BinaryReader(stream);var count=reader.ReadInt32();var exact=BigInteger.Zero;
         for(var i=0;i<count;++i)exact+=DoubleUnits(reader.ReadDouble());return exact;
     }
+    internal static void Benchmark()
+    {
+        const int count = 1024, repeats = 100;
+        var rows=new (float Capacity,float Before,float After)[count];
+        var random=new Random(3864);
+        foreach(var label in new[] {"close","far","kJ"})
+        {
+            for(var i=0;i<count;i++)
+            {
+                var capacity=.1f+200*random.NextSingle();
+                var before=250f+100*random.NextSingle();
+                var after=label=="far"?before*(1.5f+random.NextSingle()):before+(random.NextSingle()-.5f)*.05f;
+                rows[i]=(capacity,before,after);
+            }
+            double Measure()
+            {
+                double checksum=0;
+                if(label=="kJ")
+                {
+                    for(var j=0;j<repeats;j++)foreach(var row in rows)
+                        checksum+=PipeContactWork.Kilojoules(row.Before).Value;
+                }
+                else
+                {
+                    for(var j=0;j<repeats;j++)foreach(var row in rows)
+                        checksum+=PipeContactWork.IntoFluid(row.Capacity,row.Before,row.After).Value;
+                }
+                return checksum;
+            }
+            var expected=Measure();
+            var samples=new double[7];
+            for(var n=0;n<samples.Length;n++)
+            {
+                var start=System.Diagnostics.Stopwatch.GetTimestamp();
+                var value=Measure();
+                samples[n]=System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalNanoseconds/(count*repeats);
+                Check(value==expected,"unstable heat result");
+            }
+            Array.Sort(samples);
+            Console.WriteLine($"{label} {samples[3]:F1} ns x {count*repeats} check {expected:R}");
+        }
+    }
+
+    // Compare the exact expansion, including every serialized atom, with
+    // the previous per-endpoint conversion on both sides of the cutoff.
+    private static void ContactExpansion()
+    {
+        static PipeAmount Joules(double value) => new PipeAmount(value*1024)
+            .Minus(new PipeAmount(value*16)).Minus(new PipeAmount(value*8));
+        static byte[] Bytes(PipeAmount amount)
+        {
+            using var stream=new MemoryStream();
+            using(var writer=new BinaryWriter(stream))amount.Write(writer);
+            return stream.ToArray();
+        }
+        var random=new Random(30521);
+        for(var exponent=0;exponent<255;exponent++)
+        {
+            var before=BitConverter.Int32BitsToSingle(exponent<<23|random.Next(1,1<<23));
+            var capacity=BitConverter.Int32BitsToSingle(random.Next(1,255)<<23|random.Next(1<<23));
+            var cutoff=before*1.25f;
+            foreach(var after in new[]{before,MathF.BitIncrement(before),MathF.BitDecrement(cutoff),
+                cutoff,MathF.BitIncrement(cutoff),capacity})
+            {
+                if(!(after>0)||!float.IsFinite(after))continue;
+                var expected=Joules((double)capacity*before).Minus(Joules((double)capacity*after));
+                var work=PipeContactWork.IntoFluid(capacity,before,after);
+                Check(Bytes(work).AsSpan().SequenceEqual(Bytes(expected))&&
+                    Bytes(PipeContactWork.IntoFluid(capacity,after,before)).AsSpan().SequenceEqual(Bytes(expected.Negated())),
+                    "Body contact expansion changed");
+                Check(Exact(work)==(SingleUnits(capacity)*(SingleUnits(before)-SingleUnits(after))*1000)<<776,
+                    "Contact step lost a low bit");
+            }
+            foreach(var value in new[]{before,-before})
+                Check(Bytes(PipeContactWork.Kilojoules(value)).AsSpan().SequenceEqual(Bytes(Joules(value))),
+                    "Native message expansion changed");
+        }
+    }
+
     private static void ConductionPanel()
     {
         var water = new PipeMaterial(1, 4179, 0);
@@ -92,6 +171,7 @@ static class ContactWorkTests
     }
     internal static void Run()
     {
+        ContactExpansion();
         ConductionPanel();
         MixedTrace();
         const float cutoff = 1e-6f;

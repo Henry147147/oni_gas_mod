@@ -13,20 +13,20 @@ namespace MixedAtmospheres.Oni
             return (carrierBefore - carrierAfter) * carrierCapacity;
         }
 
-        // Two binary32 factors multiply exactly in binary64 (at most48 bits).
-        // 1000=1024-16-8 then converts kJ to J without rounding away a low
-        // product component. Every term is far inside binary64's exponent range.
+        // Two binary32 factors need at most 48 bits. Both terms of
+        // 1000 = 1024 - 24 fit exactly in binary64 (24 = 3 * 8 adds at
+        // most two bits). The difference can need a second word.
         private static PipeAmount Energy(float capacity,float temperature)
         {
             var product=(double)capacity*temperature;
-            return new PipeAmount(product*1024).Minus(new PipeAmount(product*16)).Minus(new PipeAmount(product*8));
+            return new PipeAmount(product*1024).Minus(new PipeAmount(product*24));
         }
         // A native binary32 kilojoule quantity in exact joules.
         internal static PipeAmount Kilojoules(float kilojoules)
         {
             if(float.IsNaN(kilojoules)||float.IsInfinity(kilojoules))throw new ArgumentOutOfRangeException(nameof(kilojoules));
-            var value=(double)kilojoules;
-            return new PipeAmount(value*1024).Minus(new PipeAmount(value*16)).Minus(new PipeAmount(value*8));
+            // One binary32 factor times 125 * 8 needs at most 31 bits.
+            return new PipeAmount((double)kilojoules*1000);
         }
         internal static bool CanTransfer(PipeAmount toBody, PipeAmount limit)
         {
@@ -61,6 +61,13 @@ namespace MixedAtmospheres.Oni
             if(!(bodyCapacityKilojoules>0)||float.IsInfinity(bodyCapacityKilojoules)||
                 !(bodyBefore>0)||float.IsInfinity(bodyBefore)||!(bodyAfter>0)||float.IsInfinity(bodyAfter))
                 throw new ArgumentOutOfRangeException("Invalid registered body contact state.");
+            // A step of at most a quarter of the smaller endpoint needs at
+            // most 22 significant bits in that endpoint's binary32 spacing.
+            // The capacity uses up to 24 more and 1000 = 125 * 8 adds seven.
+            // The product therefore fits exactly in binary64 (53 bits).
+            var delta=(double)bodyBefore-bodyAfter;
+            if(Math.Abs(delta)<=.25*Math.Min(bodyBefore,bodyAfter))
+                return new PipeAmount(delta*bodyCapacityKilojoules*1000);
             return Energy(bodyCapacityKilojoules,bodyBefore).Minus(Energy(bodyCapacityKilojoules,bodyAfter));
         }
     }

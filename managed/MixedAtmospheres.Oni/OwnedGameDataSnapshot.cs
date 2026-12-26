@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using System.Runtime.InteropServices;
 
 namespace MixedAtmospheres.Oni
@@ -87,8 +88,14 @@ namespace MixedAtmospheres.Oni
             {
                 // Copy scalar metadata, then replace ALL 47 native addresses.
                 *result.Pointer = *source;
+                var planesCopied = cellCount >= 65536 && ReferenceEquals(result, reuse) &&
+                    PlaneWorkers.MaxDegreeOfParallelism > 1 && result.CopyPlanes(source, counts);
                 for (var index = 0; index < Channels.Length; ++index)
-                    result.ReplaceBuffer(index, Channels[index].ReadPointer(source), counts[index]);
+                {
+                    var channel = Channels[index];
+                    if (planesCopied && channel.CountOffset < 0) channel.WritePointer(result.Pointer, result.Published(index));
+                    else result.ReplaceBuffer(index, channel.ReadPointer(source), counts[index]);
+                }
                 if (overlay != null)
                 {
                     var writer = new OwnedSnapshotOverlay(result);
@@ -99,6 +106,43 @@ namespace MixedAtmospheres.Oni
                 return result;
             }
             catch { result.Dispose(); throw; }
+        }
+
+        // The presentation is copying readings in parallel. Split the remaining
+        // large copy between the caller and at most one additional worker.
+        private static readonly ParallelOptions PlaneWorkers = new ParallelOptions
+            { MaxDegreeOfParallelism = Environment.ProcessorCount >= 8 ? 2 : 1 };
+
+        // Only a spare with unchanged cell-plane lengths is eligible. Check all
+        // source ranges, including events, before workers write to the spare.
+        // The ordinary path still handles absent textures and aliased inputs.
+        private bool CopyPlanes(Sim.GameDataUpdate* source, ReadOnlySpan<int> counts)
+        {
+            for (var index = 0; index < Channels.Length; ++index)
+            {
+                var channel = Channels[index];
+                if (channel.CountOffset < 0 && counts[index] != lengths[index]) return false;
+                if (counts[index] == 0) continue;
+                var address = channel.ReadPointer(source);
+                var bytes = (long)counts[index] * channel.Stride;
+                for (var other = 0; other < Channels.Length; ++other)
+                    if (Channels[other].CountOffset < 0 && lengths[other] != 0 &&
+                        Overlaps(address, bytes, allocations[other], capacities[other])) return false;
+            }
+            var workers = PlaneWorkers.MaxDegreeOfParallelism;
+            Parallel.For(0, workers, PlaneWorkers, part =>
+            {
+                for (var index = 0; index < Channels.Length; ++index)
+                {
+                    var channel = Channels[index];
+                    if (channel.CountOffset >= 0 || lengths[index] == 0) continue;
+                    var bytes = (long)lengths[index] * channel.Stride;
+                    var start = bytes * part / workers;
+                    var size = bytes * (part + 1) / workers - start;
+                    Buffer.MemoryCopy((byte*)channel.ReadPointer(source) + start, (byte*)allocations[index] + start, size, size);
+                }
+            });
+            return true;
         }
 
         // Only meaningful for a read-only copy, before applying a custom overlay

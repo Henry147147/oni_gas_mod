@@ -16,20 +16,75 @@ internal static unsafe class Program
     private static int passed;
     private static int Main(string[] args)
     {
-        if (args.Length is < 1 or > 2 || (args.Length == 2 && args[1] != "--frame-coordinator-benchmark"))
-            throw new ArgumentException("Usage: OwnedSnapshotTests <licensed ONI root> [--frame-coordinator-benchmark]");
+        if (args.Length is < 1 or > 2 || (args.Length == 2 && args[1] != "--frame-coordinator-benchmark" && args[1] != "--benchmark-copy"))
+            throw new ArgumentException("Usage: OwnedSnapshotTests <licensed ONI root> [--frame-coordinator-benchmark|--benchmark-copy]");
         var managed = Path.Combine(Path.GetFullPath(args[0]), "OxygenNotIncluded_Data", "Managed");
         AssemblyLoadContext.Default.Resolving += (_, name) =>
         {
             var candidate = Path.Combine(managed, name.Name + ".dll");
             return File.Exists(candidate) ? AssemblyLoadContext.Default.LoadFromAssemblyPath(candidate) : null;
         };
+        if (args.Length == 2 && args[1] == "--benchmark-copy") return BenchmarkCopy();
         return Run(args.Length == 2);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int BenchmarkCopy()
+    {
+        const int width = 636, height = 404;
+        using var source = new NativeFixture(width * height);
+        using var other = new NativeFixture(width * height);
+        using var publisher = new OwnedSnapshotPublisher(reuseBuffers: true);
+        other.Overwrite();
+        for (var i = 0; i < 12; i++)
+        {
+            var input = (i & 2) == 0 ? source.Pointer : other.Pointer;
+            var snapshot = publisher.Publish(input, width, height);
+            snapshot.AssertEquivalentTo(input);
+            if (i == 0) Console.WriteLine($"size {snapshot.CapturedBytes}, CPUs {Environment.ProcessorCount}");
+        }
+        // The 63,540 readings and 184,203 constituents in the November 22
+        // capture occupy 8,487,432 bytes. Synthetic data keeps this fixture portable.
+        var src = new byte[8487432]; var dst = new byte[src.Length];
+        Array.Fill(src, (byte)73); Array.Copy(src, dst, src.Length);
+        foreach (var compete in new[] { false, true })
+        {
+            var copy = new double[100]; var joined = new double[copy.Length];
+            for (var i = -10; i < copy.Length; ++i)
+            {
+                var input = (i & 2) == 0 ? source.Pointer : other.Pointer;
+                var start = System.Diagnostics.Stopwatch.GetTimestamp();
+                var task = compete ? System.Threading.Tasks.Task.Run(() => Array.Copy(src, dst, src.Length)) : null;
+                publisher.Publish(input, width, height);
+                if (i >= 0) copy[i] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                task?.GetAwaiter().GetResult();
+                if (i >= 0) joined[i] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            }
+            Array.Sort(copy); Array.Sort(joined);
+            Console.WriteLine($"competitor {compete}, copy median {copy[50]:F3} mean {copy.Average():F3} p95 {copy[94]:F3}, joined median {joined[50]:F3} mean {joined.Average():F3} p95 {joined[94]:F3}");
+        }
+        return 0;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int Run(bool benchmark)
     {
+        Test("large reused snapshots copy every plane before exposure, including texture transitions", () =>
+        {
+            const int width = 431, height = 191;
+            using var source = new NativeFixture(width * height);
+            using var publisher = new OwnedSnapshotPublisher(reuseBuffers: true);
+            var texture = source.Pointer->propertyTextureFlow;
+            for (var i = 0; i < 9; ++i)
+            {
+                if (i == 2) source.Overwrite();
+                if (i == 3) source.Pointer->propertyTextureFlow = default;
+                if (i == 6) source.Pointer->propertyTextureFlow = texture;
+                var copy = publisher.Publish(source.Pointer, width, height, allowMissingTextures: true);
+                copy.AssertEquivalentTo(source.Pointer, allowMissingTextures: true);
+                Check(copy.Pointer->mass != source.Pointer->mass);
+            }
+        });
         Test("world passive observations retain all IDs, tiny values and exact publication labels", () =>
         {
             Check(Marshal.SizeOf<WorldPassiveStamp>()==32 && Marshal.SizeOf<WorldPassiveRow>()==24 &&
@@ -1369,7 +1424,7 @@ internal static unsafe class Program
         private readonly List<(IntPtr pointer, int bytes)> buffers = new();
         private IntPtr snapshot;
         internal Sim.GameDataUpdate* Pointer => (Sim.GameDataUpdate*)snapshot;
-        internal NativeFixture()
+        internal NativeFixture(int cells = 6)
         {
             snapshot = Marshal.AllocHGlobal(sizeof(Sim.GameDataUpdate));
             *Pointer = default;
@@ -1380,7 +1435,7 @@ internal static unsafe class Program
                 if (!field.FieldType.IsPointer && field.FieldType != typeof(IntPtr)) continue;
                 var countName = "num" + char.ToUpperInvariant(field.Name[0]) + field.Name.Substring(1);
                 var countField = type.GetField(countName);
-                var count = countField == null ? 6 : 2;
+                var count = countField == null ? cells : 2;
                 if (countField != null) *(int*)((byte*)Pointer + (int)Marshal.OffsetOf<Sim.GameDataUpdate>(countName)) = count;
                 var stride = field.FieldType.IsPointer ? Marshal.SizeOf(field.FieldType.GetElementType()!) : 1;
                 if (field.Name == nameof(Sim.GameDataUpdate.propertyTextureFlow)) count *= 8;

@@ -50,8 +50,8 @@ internal static unsafe class OverlayEquivalenceTests
         Check(catalogue, check, seed: 1, radiation: true, x: 3, y: 2, width: 14, height: 8, gridWidth: 20, gridHeight: 12);
         Check(catalogue, check, seed: 2, radiation: false, x: 0, y: 0, width: 31, height: 17, gridWidth: 31, gridHeight: 17);
         Check(catalogue, check, seed: 3, radiation: true, x: 5, y: 0, width: 1, height: 9, gridWidth: 7, gridHeight: 9);
-        // A full pass made in parts on several threads: the same planes, events and runs as the
-        // single loop's, whatever the part size, and the same run passes after it.
+        // Large parallel passes, including repeats, must emit exactly the
+        // single loop's planes, events and radiation entries at any part size.
         if (ColonyOverlay.SeveralThreads)
         {
             int savedPart = ColonyOverlay.PartViews, savedFrom = ColonyOverlay.ParallelViews;
@@ -66,8 +66,16 @@ internal static unsafe class OverlayEquivalenceTests
                         check(ColonyOverlay.ParallelPasses == 0);
                         ColonyOverlay.Reset(); ColonyOverlay.ParallelViews = 1; ColonyOverlay.PartViews = part;
                         var parted = Overlay(world.Clone(), catalogue, unchanged: false);
-                        check(ColonyOverlay.ParallelPasses == 1 && ColonyOverlay.RunTriples().AsSpan().SequenceEqual(singleRuns));
+                        check(ColonyOverlay.ParallelPasses == 1 && ColonyOverlay.Runs == -1);
                         Same(single, parted, check); Same(Reference(world.Clone(), catalogue), parted, check);
+                        Same(single, Overlay(world.Clone(), catalogue, unchanged: true), check);
+                        check(ColonyOverlay.ParallelPasses == 2 && ColonyOverlay.Runs == -1);
+                        Perturb(new Random(seed + 100), world, catalogue);
+                        Same(Reference(world.Clone(), catalogue), Overlay(world.Clone(), catalogue, unchanged: true), check);
+                        check(ColonyOverlay.ParallelPasses == 3);
+                        ColonyOverlay.ParallelViews = int.MaxValue;
+                        Same(Reference(world.Clone(), catalogue), Overlay(world.Clone(), catalogue, unchanged: true), check);
+                        check(ColonyOverlay.RunTriples().AsSpan().SequenceEqual(singleRuns));
                     }
                 ColonyOverlay.ParallelViews = 1; ColonyOverlay.PartViews = 5;
                 Check(catalogue, check, seed: 21, radiation: true, x: 3, y: 2, width: 14, height: 8, gridWidth: 20, gridHeight: 12);
@@ -89,7 +97,8 @@ internal static unsafe class OverlayEquivalenceTests
         ColonyOverlay.Reset();
         var expected = Reference(world.Clone(), catalogue);
         var full = Overlay(world.Clone(), catalogue, unchanged: true); // no runs yet: a full pass
-        check(ColonyOverlay.FullPasses == 1 && ColonyOverlay.RunPasses == 0 && ColonyOverlay.Runs > 0);
+        bool parallel = ColonyOverlay.ParallelPasses > 0;
+        check(ColonyOverlay.FullPasses == 1 && ColonyOverlay.RunPasses == 0 && (parallel ? ColonyOverlay.Runs == -1 : ColonyOverlay.Runs > 0));
         Same(expected, full, check);
         for (var round = 0; round < 6; ++round)
         {
@@ -97,23 +106,24 @@ internal static unsafe class OverlayEquivalenceTests
             Perturb(random, world, catalogue);
             expected = Reference(world.Clone(), catalogue);
             var runs = Overlay(world.Clone(), catalogue, unchanged: true);
-            check(ColonyOverlay.RunPasses == round + 1 && ColonyOverlay.FullPasses == 1);
+            check(parallel ? ColonyOverlay.ParallelPasses == round + 2 && ColonyOverlay.RunPasses == 0 :
+                ColonyOverlay.RunPasses == round + 1 && ColonyOverlay.FullPasses == 1);
             Same(expected, runs, check);
         }
         // Views that were written again, or another views array, take a full pass.
         var fresh = Overlay(world.Clone(), catalogue, unchanged: false);
-        check(ColonyOverlay.FullPasses == 2);
+        check(ColonyOverlay.FullPasses == (parallel ? 8 : 2));
         Same(Reference(world.Clone(), catalogue), fresh, check);
         var moved = world.Clone(); moved.Views = (OniNativeColony.CellView[])world.Views.Clone();
         for (var i = 0; i < moved.Views.Length; i += 3) moved.Views[i].Flags ^= OniNativeColony.ViewOwned;
         for (var i = 0; i < moved.Shown.Length; ++i) if (moved.Shown[i] == null) moved.Shown[i] = catalogue[1];
         var reshaped = Overlay(moved.Clone(), catalogue, unchanged: true);
-        check(ColonyOverlay.FullPasses == 3);
+        check(ColonyOverlay.FullPasses == (parallel ? 9 : 3));
         Same(Reference(moved.Clone(), catalogue), reshaped, check);
         // Forgetting the runs (another overlay path ran) forces a full pass.
         ColonyOverlay.Forget();
         Overlay(moved.Clone(), catalogue, unchanged: true);
-        check(ColonyOverlay.FullPasses == 4);
+        check(ColonyOverlay.FullPasses == (parallel ? 10 : 4));
     }
 
     private static World Generate(Random random, List<Element> catalogue, bool radiation, int x, int y, int width, int height, int gridWidth, int gridHeight)
