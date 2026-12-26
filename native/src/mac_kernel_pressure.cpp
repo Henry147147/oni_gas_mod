@@ -372,13 +372,13 @@ struct ComponentSolveCache::Impl {
     bool direct_fits = false;
     struct DirectPattern {
         std::vector<std::uint8_t> active, open_x, open_y;
-        direct::Graph graph;
-        std::vector<std::size_t> cells, faces; // node -> cell; CSR position -> face (x: f, y: NX + f)
+        std::vector<std::size_t> cells; // node -> cell
         direct::Symbolic symbolic;
+        std::optional<direct::Schedule> schedule;
     };
     std::vector<std::unique_ptr<DirectPattern>> direct_patterns;
     direct::Factor direct_factor;
-    std::vector<double> direct_diagonal, direct_off, direct_rhs, direct_out, direct_work;
+    std::vector<double> direct_diagonal, direct_rhs, direct_out, direct_work;
     // Values, rebuilt every solve.
     std::vector<double> compliance, conductance, inverse_diagonal, rhs, lower_values, inverse_pivots;
     std::vector<double> pressure, residual, z, direction, product, next;
@@ -713,38 +713,50 @@ std::optional<LinearSolveResult> solve_direct(Context& c, ComponentSolveCache& h
         for (std::size_t f = 0; f < g.NX; ++f) p.open_x[f] = sys.wx[f] != 0;
         for (std::size_t f = 0; f < g.NY; ++f) p.open_y[f] = sys.wy[f] != 0;
         std::vector<std::size_t> node(g.N, direct::absent);
-        for (std::size_t i = 0; i < g.N; ++i) if (sys.active[i]) { node[i] = p.cells.size(); p.cells.push_back(i); }
-        p.graph.offsets.assign(1, 0);
-        for (const auto i : p.cells) {
+        direct::Graph grid;
+        const auto active = static_cast<std::size_t>(std::count(sys.active.begin(), sys.active.end(), std::uint8_t{1}));
+        grid.at.reserve(active); p.cells.reserve(active);
+        for (std::size_t i = 0; i < g.N; ++i) if (sys.active[i]) {
+            node[i] = p.cells.size(); p.cells.push_back(i);
+            grid.at.push_back({i % g.W, i / g.W});
+        }
+        // The ordering uses coordinates only. Save the source face of
+        // each upper entry in the symbolic factor, not the full graph.
+        p.symbolic = direct::analyse_rows(direct::nested_dissection(grid), [&](std::size_t row, const auto& add) {
+            const auto i = p.cells[row];
             const std::array<std::pair<Index, std::size_t>, 4> sides{{{g.xl[g.left_face(i)], g.left_face(i)}, {g.xr[g.right_face(i)], g.right_face(i)},
                 {g.yl[g.bottom_face(i)], g.NX + g.bottom_face(i)}, {g.yr[g.top_face(i)], g.NX + g.top_face(i)}}};
             for (const auto& [other, face] : sides) {
                 const double w = face < g.NX ? sys.wx[face] : sys.wy[face - g.NX];
                 if (w == 0 || other == none || !sys.active[other]) continue;
-                p.graph.columns.push_back(node[other]);
-                p.faces.push_back(face);
+                add(node[other], face);
             }
-            p.graph.offsets.push_back(p.graph.columns.size());
-            p.graph.at.push_back({i % g.W, i / g.W});
-        }
-        p.symbolic = direct::analyse(p.graph, direct::nested_dissection(p.graph));
+        });
     }
     // A = diag + sum of the cell's face weights, in apply's order; -w off
     // the diagonal. A weight to a cell outside the system is a coupling to
     // zero pressure: it stays in the diagonal only.
     const auto& p = *pattern;
     const auto n = p.cells.size();
-    auto& diagonal = cache.direct_diagonal; auto& off = cache.direct_off; auto& rhs = cache.direct_rhs;
-    diagonal.resize(n); off.resize(p.faces.size()); rhs.resize(n);
+    auto& diagonal = cache.direct_diagonal; auto& rhs = cache.direct_rhs;
+    diagonal.resize(n); rhs.resize(n);
     for (std::size_t k = 0; k < n; ++k) {
         const auto i = p.cells[k];
         diagonal[k] = sys.diag[i] + sys.wx[g.left_face(i)] + sys.wx[g.right_face(i)] + sys.wy[g.bottom_face(i)] + sys.wy[g.top_face(i)];
         rhs[k] = b[i];
-        for (auto q = p.graph.offsets[k]; q < p.graph.offsets[k + 1]; ++q)
-            off[q] = -(p.faces[q] < g.NX ? sys.wx[p.faces[q]] : sys.wy[p.faces[q] - g.NX]);
     }
-    const bool factored = direct::factor(p.symbolic, p.graph, diagonal, off, cache.direct_factor);
-    if (factored) direct::solve(p.symbolic, cache.direct_factor, rhs, cache.direct_out, cache.direct_work);
+    const auto weight = [&](std::size_t face) {
+        return -(face < g.NX ? sys.wx[face] : sys.wy[face - g.NX]);
+    };
+    // The same active mask and open faces give the same elimination
+    // tree. Reuse its jobs across changes in pressure and conductance.
+    const direct::Schedule* plan = nullptr;
+    if (n >= 8192 && c.exec.pool.size() > 1) {
+        if (!p.schedule) pattern->schedule = direct::schedule(p.symbolic, n < 65536 ? 4096 : 32768);
+        plan = &*p.schedule;
+    }
+    const bool factored = direct::factor_rows(p.symbolic, diagonal, weight, cache.direct_factor, c.exec.pool, plan);
+    if (factored) direct::solve(p.symbolic, cache.direct_factor, rhs, cache.direct_out, cache.direct_work, c.exec.pool, plan);
     kept.insert(kept.begin(), std::move(pattern));
     if (kept.size() > 3) kept.pop_back();
     if (!factored) return std::nullopt;

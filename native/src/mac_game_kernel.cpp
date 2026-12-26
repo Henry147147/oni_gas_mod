@@ -85,7 +85,10 @@ struct SparseChunk {
   std::vector<std::uint64_t> passive_species;
   std::vector<double> passive_mass;
 };
-struct SparseCache { std::vector<SparseChunk> chunks; };
+struct SparseCache {
+  std::vector<SparseChunk> chunks;
+  k::State spare;
+};
 static_assert(conversion_chunk == MacChunkStore<MacMaterialCell>::chunk_size,
               "A sparse conversion chunk is one cell chunk");
 // sparse() for the game advance: chunks unchanged since the last call reuse
@@ -154,7 +157,10 @@ k::State sparse_cached(const MacTransportState &state, SparseCache &cache,
     mass_start[chunk + 1] = mass_start[chunk] + next[chunk].mass.size();
     passive_start[chunk + 1] = passive_start[chunk] + next[chunk].passive_mass.size();
   }
+  // Refill the previous step's storage. Every element, including both
+  // offset sentinels, is overwritten before use. Drop it on a size change.
   k::State result;
+  if (cache.spare.energy.size() == N) result = std::move(cache.spare);
   result.energy.resize(N);
   result.jx = state.momentum_x;
   result.jy = state.momentum_y;
@@ -480,31 +486,55 @@ void MacGameKernelAccess::reading_into(const MacClosedWorld &world,
                                        bool presentation) {
   struct Cache {
     std::shared_ptr<const FluidThermodynamics> eos;
+    SpeciesRegistry registry;
     double ratio = 0;
     MacGameLiquidLaw law = MacGameLiquidLaw::linear;
     std::vector<k::Species> species;
     std::vector<std::size_t> profile_keys;
+    bool profile_order = false;
   };
   thread_local Cache cache;
-  bool groups = cache.species.size() == world.registry_.size();
-  if (groups)
-    for (std::size_t key = 0; key < cache.species.size(); ++key)
-      groups = groups && cache.species[key].liquid_group ==
-                             world.registry_[key].liquid_phase_group;
+  // Registry copies share immutable definitions until a writer detaches.
+  // Retain the list to keep its identity valid across worlds and reads.
   if (cache.eos != world.thermodynamics_ ||
       cache.ratio != world.settings_.game.liquid_stiffness_ratio ||
-      cache.law != world.settings_.game.liquid_law || !groups) {
-    cache.eos = world.thermodynamics_;
-    cache.ratio = world.settings_.game.liquid_stiffness_ratio;
-    cache.law = world.settings_.game.liquid_law;
-    cache.species = table(world.registry_, *cache.eos, cache.ratio, cache.law);
-    cache.profile_keys.clear();
-    for (const auto &m : cache.eos->reference().materials())
-      cache.profile_keys.push_back(world.registry_.index(m.id));
+      cache.law != world.settings_.game.liquid_law ||
+      &cache.registry.all() != &world.registry_.all()) {
+    Cache next;
+    next.registry = world.registry_;
+    next.eos = world.thermodynamics_;
+    next.ratio = world.settings_.game.liquid_stiffness_ratio;
+    next.law = world.settings_.game.liquid_law;
+    next.species = table(world.registry_, *next.eos, next.ratio, next.law);
+    next.profile_keys.reserve(next.eos->reference().materials().size());
+    next.profile_order = next.eos->reference().materials().size() == next.species.size();
+    for (const auto &m : next.eos->reference().materials()) {
+      const auto key = world.registry_.index(m.id);
+      next.profile_order = next.profile_order && key == next.profile_keys.size();
+      next.profile_keys.push_back(key);
+    }
+    cache = std::move(next);
   }
   const auto &species = cache.species;
-  const auto e = k::evaluate(species, cell.mixture.masses, cell.mixture.energy,
-                             world.state().grid.volume_m3());
+  // Presentation skips specific energies, so an absent species contributes
+  // only +0 partial volume. Keep every nonzero mass in registry order, even
+  // invalid entries (the evaluator rejects them). Larger mixtures, reordered
+  // profiles and full readings retain the dense path.
+  const std::vector<double> &masses = cell.mixture.masses;
+  std::array<std::size_t, 16> present;
+  std::size_t count = 0;
+  bool sparse = presentation && cache.profile_order && masses.size() == species.size();
+  if (sparse)
+    for (std::size_t k = 0; k < masses.size(); ++k) {
+      if (masses[k] == 0) continue;
+      if (count == present.size()) { sparse = false; break; }
+      present[count++] = k;
+    }
+  const auto e = sparse
+      ? k::evaluate_selected(species, count, [&](auto i) { return present[i]; },
+                             [&](auto i) { return masses[present[i]]; },
+                             cell.mixture.energy, world.state().grid.volume_m3())
+      : k::evaluate(species, masses, cell.mixture.energy, world.state().grid.volume_m3());
   // Start from a default state, keeping out's vector storage.
   auto partial = std::move(out.partial_volumes_m3);
   auto specific = std::move(out.specific_internal_energies_j_per_kg);
@@ -529,10 +559,13 @@ void MacGameKernelAccess::reading_into(const MacClosedWorld &world,
   out.partial_volumes_m3.assign(species.size(), 0.);
   if (presentation) out.specific_internal_energies_j_per_kg.clear();
   else out.specific_internal_energies_j_per_kg.assign(species.size(), 0.);
-  std::size_t profile = 0;
-  for (const auto key : cache.profile_keys) {
+  const std::span<const std::size_t> keys = sparse
+      ? std::span<const std::size_t>(present.data(), count)
+      : std::span<const std::size_t>(cache.profile_keys);
+  for (std::size_t i = 0; i < keys.size(); ++i) {
+    const auto key = keys[i], profile = sparse ? key : i;
     const auto &s = species[key];
-    const auto mass = cell.mixture.masses[key];
+    const auto mass = masses[key];
     out.partial_volumes_m3[profile] =
         mass == 0 ? 0
         : s.gas   ? mass * k::R / s.molar_mass * e.temperature / e.pressure
@@ -541,7 +574,6 @@ void MacGameKernelAccess::reading_into(const MacClosedWorld &world,
       out.specific_internal_energies_j_per_kg[profile] =
           s.offset + s.cv * e.temperature +
           (s.gas ? 0 : k::liquid_specific_elastic(s,e.pressure));
-    ++profile;
   }
   if (!presentation) out.entropy_j_per_k = k::entropy(species, cell.mixture.masses, e);
 }
@@ -990,6 +1022,8 @@ MacClosedAdvance MacGameKernelAccess::advance_guarded(
       // job (the full rebuild stays serial: see dense).
       dense(source.state(), state, source.registry_.size(), last,
             evolved.empty() ? nullptr : &execution_pool, evolved));
+  // dense() took the momenta and materialized all owner cells.
+  cache.sparse.spare = std::move(state);
   stages.dense_ms = since(stamp);
   last_stages() = stages;
   result.world.game_totals_ =
@@ -2436,11 +2470,20 @@ TransferWork apply_transfers(const MacClosedWorld &source,
             "Game transfer mass is unrepresentable");
     p.mass_kg =
         edit.inject ? new_species - old_species : old_species - new_species;
+    // This edit changes only its own cell's mass. Its four incident
+    // faces see the same neighbour masses before and after it, including
+    // when the returned work changes a neighbour's energy.
+    struct FaceMass { std::size_t l, r; double left, right; };
+    std::array<FaceMass, 4> adjacent;
     std::array<double, 4> old_inertia{}, old_j{}, old_k{};
     unsigned slot = 0;
     for (bool x : {true, false})
       for (const auto f : cell_faces(next.grid, edit.cell_index, x)) {
-        const double I = inertia(next, x, f),
+        const auto [l, r] = endpoints(next.grid, x, f);
+        const auto left = l == edit.cell_index ? old_mass : cell_mass(next, l);
+        const auto right = r == edit.cell_index ? old_mass : cell_mass(next, r);
+        adjacent[slot] = {l, r, left, right};
+        const double I = .5 * (left + right),
                      J = (x ? next.momentum_x : next.momentum_y)[f];
         require(I > 0 || J == 0, "Game transfer J has no inertia");
         old_inertia[slot] = I;
@@ -2453,7 +2496,8 @@ TransferWork apply_transfers(const MacClosedWorld &source,
                                   edit.inject, p.mass_kg, p.temperature_k)
                       : 0;
     cell.mixture.masses[edit.species_index] = new_species;
-    if (cell.mixture.mass() == 0)
+    const double new_mass = cell.mixture.mass();
+    if (new_mass == 0)
       flow = 0; // an emptied cell gives up all of its energy either way
     const double old_u = cell.mixture.energy;
     const double specific =
@@ -2461,7 +2505,7 @@ TransferWork apply_transfers(const MacClosedWorld &source,
         (material.gas ? 0
                       : k::liquid_specific_elastic(material,before.pressure));
     cell.mixture.energy =
-        cell.mixture.mass() == 0
+        new_mass == 0
             ? 0
             : old_u + (edit.inject ? 1 : -1) * p.mass_kg * specific;
     // What an extraction leaves can hold less thermal energy than the
@@ -2472,7 +2516,7 @@ TransferWork apply_transfers(const MacClosedWorld &source,
     // of its thermal energy). Either stopped the owner. Such a remainder
     // takes its energy from the temperature the edit read, less the flow
     // work it gave, instead of from the difference.
-    if (!edit.inject && cell.mixture.mass() > 0) {
+    if (!edit.inject && new_mass > 0) {
       double offsets = 0, capacity = 0;
       bool liquid = false;
       for (std::size_t q = 0; q < species.size(); ++q) {
@@ -2484,7 +2528,7 @@ TransferWork apply_transfers(const MacClosedWorld &source,
         liquid = liquid || !species[q].gas;
       }
       const double thermal = capacity * p.temperature_k - p.mass_kg * flow;
-      if (cell.mixture.mass() < trace_remainder * old_mass ||
+      if (new_mass < trace_remainder * old_mass ||
           (!liquid && thermal < trace_remainder * (std::abs(old_u) + std::abs(p.mass_kg * specific))))
         cell.mixture.energy = offsets + thermal;
     }
@@ -2530,7 +2574,7 @@ TransferWork apply_transfers(const MacClosedWorld &source,
           at->quantity = actual;
         p.passives.push_back({plain_passive_identity(q.identity), actual - held});
       }
-    } else if (cell.mixture.mass() == 0) {
+    } else if (new_mass == 0) {
       p.passives = phase_passives ? plain_passive_quantities(cell.passive_quantities)
                            : std::move(cell.passive_quantities);
       cell.passive_quantities.clear();
@@ -2566,7 +2610,11 @@ TransferWork apply_transfers(const MacClosedWorld &source,
       for (const auto f : cell_faces(next.grid, edit.cell_index, x)) {
         journal.face(next, x, f);
         auto &J = (x ? next.momentum_x : next.momentum_y)[f];
-        const double I = inertia(next, x, f);
+        const auto &[l, r, left, right] = adjacent[slot];
+        const double ml = l == edit.cell_index ? new_mass : left,
+                     mr = r == edit.cell_index ? new_mass : right;
+        const double sum = ml + mr;
+        const double I = .5 * sum;
         double outgoing = 0;
         if (!edit.inject && old_inertia[slot] > 0) {
           J = I == 0 ? 0 : old_j[slot] * (I / old_inertia[slot]);
@@ -2576,17 +2624,15 @@ TransferWork apply_transfers(const MacClosedWorld &source,
         }
         const double K = J == 0 ? 0 : .5 * J * (J / I);
         const double heat = old_k[slot] - outgoing - K;
-        const auto [l, r] = endpoints(next.grid, x, f);
-        const double sum = cell_mass(next, l) + cell_mass(next, r);
         if (heat != 0) {
           require(sum > 0, "Game transfer work has no carrier");
-          for (const auto i : {l, r})
-            if (i != std::numeric_limits<std::size_t>::max() &&
-                next.cells[i].mixture.mass() > 0) {
+          for (const auto &[i, mass] : {std::pair{l, ml}, std::pair{r, mr}})
+            if (mass > 0) {
               journal.cell(next, i);
-              next.cells[i].mixture.energy +=
-                  heat * (next.cells[i].mixture.mass() / sum);
-              touched.push_back(i);
+              next.cells[i].mixture.energy += heat * (mass / sum);
+              // occupied() reads the finished cell after all four faces.
+              // The edited cell is already first in this list.
+              if (i != edit.cell_index) touched.push_back(i);
             }
         }
         ++slot;

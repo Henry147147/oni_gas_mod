@@ -37,25 +37,27 @@ MacClosedWorld MacClosedWorld::with_game_activity(std::span<const std::uint8_t> 
       throw std::invalid_argument("Invalid game activity input masks");
   }
   auto cells = game_kernel::copied_clocks([&](std::size_t blocks,const std::function<void(std::size_t)>& job){pool.run(blocks,job);},game_activity());
-  std::vector<std::uint8_t> active(N), present(N);
   const auto& g = state().grid;
-  const auto mark = [&](std::size_t i, auto& mask) {
-    if (!g.walls[i]) { mask[i] = 1; return; }
-    const auto x=i%g.width,y=i/g.width;
-    const auto add=[&](std::size_t j){if(!g.walls[j])mask[j]=1;};
-    if(x)add(i-1);
-    if(x+1<g.width)add(i+1);
-    if(y)add(i-g.width);
-    if(y+1<g.height)add(i+g.width);
-  };
-  for(std::size_t i=0;i<N;++i) {
-    if(!touched.empty() && touched[i])mark(i,active);
-    if(!actors.empty() && actors[i])mark(i,present);
-  }
+  // Gather the marks reaching each open cell. A marked wall wakes its
+  // open neighbours, and an open cell's mark affects only itself. Each
+  // worker writes its own clocks, including where wall neighbours overlap.
   pool.run(blocks_of(N), [&](std::size_t b) {
     for(std::size_t i=b*activity_block,end=std::min(N,i+activity_block);i<end;++i) {
-      cells[i].actors=present[i]!=0;
-      if(active[i] || present[i])cells[i].last_activity_s=time_s_;
+      cells[i].actors=false;
+      if (g.walls[i]) continue;
+      bool active=false, present=false;
+      const auto mark=[&](std::size_t j) {
+        if(!actors.empty() && actors[j]) present=true;
+        if(!touched.empty() && touched[j]) active=true;
+      };
+      mark(i);
+      const auto x=i%g.width;
+      if (x && g.walls[i-1]) mark(i-1);
+      if (x+1<g.width && g.walls[i+1]) mark(i+1);
+      if (i>=g.width && g.walls[i-g.width]) mark(i-g.width);
+      if (i<N-g.width && g.walls[i+g.width]) mark(i+g.width);
+      cells[i].actors=present;
+      if(active || present)cells[i].last_activity_s=time_s_;
     }
   });
   const auto& regions=game_kernel::cached_activity_regions(g);
@@ -106,10 +108,11 @@ std::vector<double> MacClosedWorld::game_activity_steps(double seconds) const {
   game_kernel::validate_activity_in_blocks(on_pool,game_activity(),g.walls.size(),time_s_,g.walls);
   game_kernel::validate_activity_interval(seconds,settings_.maximum_timestep_s);
   const auto& regions=game_kernel::cached_activity_regions(g);
-  // The clocks this query steps and then drops: a scratch copy kept between
-  // queries (a fresh 8 MB vector a frame on a 256,000-cell map).
+  // Only a later interval reads the clocks advanced by an earlier one.
+  // For a single interval avoid copying and rewriting the entire grid.
+  const bool single = seconds <= settings_.maximum_timestep_s;
   thread_local std::vector<MacGameActivityCell> cells;
-  game_kernel::copy_clocks(on_pool,game_activity(),cells);
+  if (!single) game_kernel::copy_clocks(on_pool,game_activity(),cells);
   std::optional<game_kernel::Levelling> levelling;
   if(settings_.game_profile==MacGameProfile::game_kernel_thin_drag && settings_.game.activity_tiers)
     levelling.emplace(state(),registry_,*thermodynamics_,regions.cells.size());
@@ -117,8 +120,10 @@ std::vector<double> MacClosedWorld::game_activity_steps(double seconds) const {
   while(elapsed<seconds) {
     if(++intervals>65536)throw std::invalid_argument("Game activity query exceeds its scheduling budget");
     const double dt=std::min(settings_.maximum_timestep_s,seconds-elapsed);
-    const auto due=game_kernel::activity_step_in(on_pool,g,regions,cells,settings_.game,time_s_+elapsed,dt,
-                                              levelling?&*levelling:nullptr);
+    auto* level = levelling ? &*levelling : nullptr;
+    const auto due = single
+        ? game_kernel::activity_step_in<false>(on_pool,g,regions,game_activity(),settings_.game,time_s_+elapsed,dt,level)
+        : game_kernel::activity_step_in(on_pool,g,regions,cells,settings_.game,time_s_+elapsed,dt,level);
     pool.run((total.size()+activity_block-1)/activity_block,[&](std::size_t b) {
       for(std::size_t i=b*activity_block,end=std::min(total.size(),i+activity_block);i<end;++i)total[i]+=due[i];
     });

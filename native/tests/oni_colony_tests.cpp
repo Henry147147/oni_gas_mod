@@ -3073,9 +3073,31 @@ int main(int argc, char** argv) {
         }
         ma::oni::colony::start(config, materials, cells, 1);
         require(ma::oni::colony::active(), "colony active");
+        // Compare all interior, boundary and halo queries with the individual
+        // ownership reads, including a diagonal-only neighbor. Repeat after
+        // terrain changes so a cached cell state cannot satisfy this control.
+        const auto check_neighbors = [] {
+            constexpr int pitch = GW + 2;
+            for (int c = 0; c < pitch * static_cast<int>(GH + 2); ++c) {
+                bool cardinal = false, diagonal = false;
+                for (int dy = -1; dy <= 1; ++dy) for (int dx = -1; dx <= 1; ++dx) {
+                    if ((dx == 0 && dy == 0) || !ma::oni::colony::owns(c + dy * pitch + dx)) continue;
+                    if (dx != 0 && dy != 0) diagonal = true;
+                    else cardinal = true;
+                }
+                require(ma::oni::colony::beside_owned(c) == cardinal &&
+                    ma::oni::colony::beside_owned(c, true) == (cardinal || diagonal), "owner neighborhood differs");
+            }
+        };
+        check_neighbors();
         // Suppression: owned fluid, solids, outside, and whole-rectangle transitions.
         using ma::oni::colony::suppress;
         require(suppress(MA_ONI_PRESSURE, native_cell(4, 4)) && !suppress(MA_ONI_PRESSURE, native_cell(0, 4)), "owned fluid cells only");
+        for (std::uint32_t id = 0; id < 65536; ++id) {
+            const bool fluid = std::any_of(std::begin(materials), std::end(materials),
+                [&](const auto& record) { return record.native_index == id; });
+            require(ma::oni::colony::is_fluid_element(static_cast<std::uint16_t>(id)) == fluid, "native fluid catalogue membership");
+        }
         require(!suppress(MA_ONI_PRESSURE, 0) && !suppress(MA_ONI_STATE_TRANSITION, native_cell(0, 4)) &&
             suppress(MA_ONI_STATE_TRANSITION, native_cell(4, 4)), "rectangle and transitions");
         require(ma::oni::colony::allow_native_transition(native_cell(3, 1), water, 200) &&
@@ -3122,6 +3144,7 @@ int main(int argc, char** argv) {
         require(parts >= 1 && parts <= 3, "gas composition");
         // Exact continuation from the frame-5 checkpoint.
         ma::oni::colony::stop(); require(!ma::oni::colony::active(), "stopped");
+        require(!ma::oni::colony::is_fluid_element(oxygen), "stopped colony exposed old fluid membership");
         ma::oni::colony::restore(config, materials, image, 1);
         ma::oni::colony::advance(5, .2, 2); ma::oni::colony::wait(); ma::oni::colony::advance(6, .2, 2); ma::oni::colony::wait();
         require(!ma::oni::colony::busy(), "solver idle after its frames");
@@ -3142,6 +3165,7 @@ int main(int argc, char** argv) {
         require((dug.flags & MA_ONI_COLONY_VIEW_GAS) && dug.pressure_pa > .5 * beside.pressure_pa, "dug cell refilled from its neighbours");
         require(built.flags == 0, "built cell is solid");
         require(suppress(MA_ONI_PRESSURE, native_cell(11, 5)) && !suppress(MA_ONI_PRESSURE, native_cell(13, 6)), "terrain ownership follows");
+        check_neighbors();
         require(st.maximum_relative_mass_error < 1e-12 && st.maximum_relative_energy_error < 1e-9, "terrain ledgers close");
         // Native shadow: a body warms one owned gas cell by 2 K, a native
         // process takes 0.1 kg from a mixed gas cell and empties another; all

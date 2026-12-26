@@ -14,6 +14,10 @@
 
 namespace ma {
 namespace {
+// Keep the normal finite-value path local even in non-LTO builds.
+inline void check_coefficient(double value, const char* label) {
+    if (!std::isfinite(value)) require_finite(value, label);
+}
 double dot(std::span<const double> a, std::span<const double> b) {
     // Accumulate reduction scalars more accurately; the fields stay binary64.
     long double result = 0;
@@ -24,7 +28,7 @@ double dot(std::span<const double> a, std::span<const double> b) {
 }
 void check_vector(std::span<const double> values, std::size_t count) {
     if (values.size() != count) throw std::invalid_argument("Pressure vector size mismatch");
-    for (double value : values) require_finite(value, "pressure vector value");
+    for (double value : values) check_coefficient(value, "pressure vector value");
 }
 
 // A no-fill LDL^T factor of the original graph's symmetric M-matrix. Only the
@@ -58,9 +62,13 @@ public:
         std::size_t written = 0;
         for (std::size_t row = 0; row < count; ++row) {
             const auto begin = offsets_[row], end = offsets_[row + 1];
-            std::sort(lower_.begin() + static_cast<std::ptrdiff_t>(begin),
-                      lower_.begin() + static_cast<std::ptrdiff_t>(end),
-                      [](const Entry& a, const Entry& b) { return a.column < b.column; });
+            // Two lower neighbours are the common interior-grid case.
+            if (end - begin == 2) {
+                if (lower_[begin].column > lower_[begin + 1].column) std::swap(lower_[begin], lower_[begin + 1]);
+            } else if (end - begin > 2)
+                std::sort(lower_.begin() + static_cast<std::ptrdiff_t>(begin),
+                          lower_.begin() + static_cast<std::ptrdiff_t>(end),
+                          [](const Entry& a, const Entry& b) { return a.column < b.column; });
             offsets_[row] = written;
             for (auto k = begin; k < end; ++k) {
                 const auto entry = lower_[k];
@@ -235,32 +243,39 @@ PressureSystem::PressureSystem(std::vector<double> compliance, std::vector<Press
         throw std::invalid_argument("Invalid pressure preconditioner");
     const auto count = compliance_.size();
     if (count == 0) throw std::invalid_argument("Empty pressure system");
-    std::vector<std::size_t> parent(count);
-    std::iota(parent.begin(), parent.end(), 0);
+    // Heat matrices have positive capacity in every row. Each such row
+    // anchors its own component, regardless of which faces are conducting.
+    bool needs_components = false;
+    for (double c : compliance_) {
+        check_coefficient(c, "pressure compliance");
+        if (c < 0) throw std::invalid_argument("Negative pressure compliance");
+        needs_components |= c == 0;
+    }
+    std::vector<std::size_t> parent;
+    if (needs_components) {
+        parent.resize(count);
+        std::iota(parent.begin(), parent.end(), 0);
+    }
     const auto root = [&](std::size_t node) {
         while (parent[node] != node) { parent[node] = parent[parent[node]]; node = parent[node]; }
         return node;
     };
-    for (double c : compliance_) {
-        require_finite(c, "pressure compliance");
-        if (c < 0) throw std::invalid_argument("Negative pressure compliance");
-    }
     for (const auto& face : faces_) {
-        require_finite(face.conductance, "pressure face conductance");
+        check_coefficient(face.conductance, "pressure face conductance");
         if (face.left >= count || face.right >= count || face.left == face.right || face.conductance < 0)
             throw std::invalid_argument("Invalid pressure face");
         if (face.conductance == 0) continue;
-        parent[root(face.right)] = root(face.left);
+        if (needs_components) parent[root(face.right)] = root(face.left);
         inverse_diagonal_[face.left] += face.conductance;
         inverse_diagonal_[face.right] += face.conductance;
     }
-    std::vector<bool> anchored(count, false);
-    for (std::size_t i = 0; i < count; ++i) if (compliance_[i] > 0) anchored[root(i)] = true;
+    std::vector<bool> anchored(parent.size(), false);
+    for (std::size_t i = 0; i < parent.size(); ++i) if (compliance_[i] > 0) anchored[root(i)] = true;
     for (std::size_t i = 0; i < count; ++i) {
-        if (!anchored[root(i)]) throw std::invalid_argument("Pressure component has no compressibility or pressure reference");
-        require_finite(inverse_diagonal_[i], "pressure diagonal");
+        if (needs_components && !anchored[root(i)]) throw std::invalid_argument("Pressure component has no compressibility or pressure reference");
+        check_coefficient(inverse_diagonal_[i], "pressure diagonal");
         inverse_diagonal_[i] = 1 / inverse_diagonal_[i];
-        require_finite(inverse_diagonal_[i], "pressure preconditioner");
+        check_coefficient(inverse_diagonal_[i], "pressure preconditioner");
     }
 }
 
@@ -413,7 +428,10 @@ PressureSolveResult PressureSystem::solve(std::span<const double> rhs, std::span
 PressureSolveResult PressureSystem::solve(std::span<const double> rhs, std::span<const double> initial,
                                         double relative, double absolute, std::size_t maximum) const {
     check_vector(rhs, compliance_.size());
-    check_vector(initial, compliance_.size());
+    const bool from_zero = initial.size() == compliance_.size() &&
+        std::none_of(compliance_.begin(), compliance_.end(), [](double v) { return std::signbit(v); }) &&
+        std::all_of(initial.begin(), initial.end(), [](double v) { return v == 0 && !std::signbit(v); });
+    if (!from_zero) check_vector(initial, compliance_.size());
     require_finite(relative, "relative pressure tolerance");
     require_finite(absolute, "absolute pressure tolerance");
     if (relative < 0 || absolute < 0 || (relative == 0 && absolute == 0) || maximum == 0)
@@ -421,7 +439,8 @@ PressureSolveResult PressureSystem::solve(std::span<const double> rhs, std::span
     const auto count = rhs.size();
     PressureSolveResult result{std::vector<double>(initial.begin(), initial.end()), 0, 0};
     std::vector<double> residual(count), z(count), direction(count), product(count);
-    const double threshold = std::max(absolute, relative * std::sqrt(dot(rhs, rhs)));
+    const double norm = std::sqrt(dot(rhs, rhs));
+    const double threshold = std::max(absolute, relative * norm);
     require_finite(threshold, "pressure convergence threshold");
     result.residual_threshold = threshold;
     const auto true_residual = [&] {
@@ -429,7 +448,12 @@ PressureSolveResult PressureSystem::solve(std::span<const double> rhs, std::span
         for (std::size_t i = 0; i < count; ++i) residual[i] = rhs[i] - product[i];
         result.residual_norm = std::sqrt(dot(residual, residual));
     };
-    true_residual();
+    // All heat solves start at zero. No face transfers anything on
+    // this first product and the RHS norm is already available.
+    if (from_zero) {
+        std::copy(rhs.begin(), rhs.end(), residual.begin());
+        result.residual_norm = norm;
+    } else true_residual();
     if (result.residual_norm <= threshold) return result;
     IncompleteCholesky factor;
     if (preconditioner_ == PressurePreconditioner::incomplete_cholesky ||

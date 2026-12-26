@@ -282,9 +282,11 @@ private:
 // `run(count, job)` runs job(r) for every region r, in any order or at once:
 // each region reads and writes only its own cells (a worker pool's run; a
 // region that throws makes it throw the lowest such region's exception).
-template <class Run>
+// A read-only query of one interval needs the due times only. All
+// validation, deadline arithmetic and levelling decisions still run.
+template <bool write_clocks = true, class Run, class Clocks>
 inline std::vector<double> activity_step_in(Run&& run, const MacGrid& g, const ActivityRegions& regions,
-    std::vector<MacGameActivityCell>& state, const MacGameSettings& cfg,
+    Clocks&& state, const MacGameSettings& cfg,
     double now, double dt, Levelling* levelling = nullptr) {
   if(!std::isfinite(now+dt) || !(now+dt>now))
     throw std::invalid_argument("Game activity clock cannot advance");
@@ -332,8 +334,10 @@ inline std::vector<double> activity_step_in(Run&& run, const MacGrid& g, const A
     }
     for (const auto i : cells) {
       due[i] = step;
-      state[i].last_activity_s = last;
-      state[i].pending_s = pending; state[i].next_remote_s = next;
+      if constexpr (write_clocks) {
+        state[i].last_activity_s = last;
+        state[i].pending_s = pending; state[i].next_remote_s = next;
+      }
     }
   });
   return due;

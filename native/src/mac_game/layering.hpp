@@ -149,16 +149,22 @@ layer(const ma::experimental::MacGrid &source,
   auto &phases = scratch.blocks[block].phases;
   phases.reserve(species.size());
   for (auto [i, end] = block_cells(block); i < end; ++i) {
-    light[i] = heavy[i] = Pick{};
     old_mass[i] = 0;
+    // Solid cells are never a face endpoint. Liquid picks are read only
+    // when valid, so a gas-only cell need not overwrite both records.
+    if (g.wall[i]) continue;
+    light[i].valid = heavy[i].valid = false;
+    double gas = 0;
     phases.clear();
     for (std::size_t a = initial.masses.offsets[i];
          a < initial.masses.offsets[i + 1]; ++a) {
       const auto key = initial.masses.species[a];
       const auto m = initial.masses.mass[a];
       old_mass[i] += m;
-      if (species[key].gas)
+      if (species[key].gas) {
+        gas += m;
         continue;
+      }
       const auto identity = phase(key);
       auto at = std::lower_bound(phases.begin(), phases.end(), identity,
           [](const Pick &p, std::uint64_t id) { return p.phase < id; });
@@ -176,13 +182,8 @@ layer(const ma::experimental::MacGrid &source,
       if (!heavy[i].valid || p.density() > heavy[i].density())
         heavy[i] = p;
     }
-    if (convective && !count_only) {
-      gas_mass[i] = 0;
-      for (std::size_t a = initial.masses.offsets[i];
-           a < initial.masses.offsets[i + 1]; ++a)
-        if (species[initial.masses.species[a]].gas)
-          gas_mass[i] += initial.masses.mass[a];
-    }
+    if (convective && !count_only)
+      gas_mass[i] = gas;
   }
   });
   using Block = LayerScratch::Block;

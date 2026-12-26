@@ -84,8 +84,9 @@ struct Kernel {
     std::vector<double> x;
     bool solved_direct = false;
   };
-  // One solve on `threads` workers with a fresh cache.
-  Run solve(unsigned threads, k::DirectRoute route, double atol, double bound = -1) {
+  // Start cold unless this test is exercising pattern reuse.
+  Run solve(unsigned threads, k::DirectRoute route, double atol, double bound = -1,
+            k::ComponentSolveCache *reuse = nullptr) {
     k::Model model;
     k::Workspace workspace;
     MacClosedSettings settings;
@@ -94,7 +95,8 @@ struct Kernel {
     MacKernelOptions options;
     options.threads = threads;
     k::Context context{workspace, grid, model, geometry, settings, options, k::Exec{geometry, k::pool_for(threads)}, {}, {}};
-    k::ComponentSolveCache cache;
+    k::ComponentSolveCache cold;
+    auto& cache = reuse ? *reuse : cold;
     Run run;
     if (bound >= 0) {
       const auto direct = k::solve_direct(context, cache, sys, b, run.x, bound, route.maximum_fill);
@@ -144,6 +146,24 @@ inline void kernel_controls() {
         "The direct solve did not meet a hundredth of the geometric bound");
   check(same(one.x, twelve.x) && std::bit_cast<std::uint64_t>(one.result.residual) == std::bit_cast<std::uint64_t>(twelve.result.residual),
         "The direct solve differs between 1 and 12 workers");
+  // This separate cave crosses the threshold for parallel elimination.
+  // A cache hit can change all numerical values and the worker count.
+  {
+    Kernel large(218, 52, serpentine(218, 52));
+    check(std::count(large.sys.active.begin(), large.sys.active.end(), std::uint8_t{1}) >= 8192,
+          "Parallel cave is too small");
+    k::ComponentSolveCache cache;
+    for (unsigned threads : {12U, 3U, 1U, 4U}) {
+      const auto serial = large.solve(1, route, atol);
+      const auto reused = large.solve(threads, route, atol, -1, &cache);
+      check(serial.result.direct && reused.result.direct && same(serial.x, reused.x) &&
+            std::bit_cast<std::uint64_t>(serial.result.residual) == std::bit_cast<std::uint64_t>(reused.result.residual),
+            "Parallel cave solve differs after reusing the pattern");
+      for (auto& w : large.sys.wx) w *= .875;
+      for (auto& w : large.sys.wy) w *= 1.125;
+      for (auto& v : large.b) v *= -.75;
+    }
+  }
   // Fallbacks: fill above the limit, a system below the minimum, a missed
   // bound and the override off. The geometric solve then meets the bound.
   const auto capped = cave.solve(1, k::DirectRoute{game::direct_pressure_cells, 1}, atol);

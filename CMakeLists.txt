@@ -907,6 +907,7 @@ add_test(NAME mac_game_kernel COMMAND ma_mac_game_kernel_tests)
 # Sparse Cholesky of game pressure systems against a dense factorisation.
 add_executable(ma_mac_direct_cholesky_tests native/tests/mac_direct_cholesky_tests.cpp)
 target_include_directories(ma_mac_direct_cholesky_tests PRIVATE native/src)
+target_link_libraries(ma_mac_direct_cholesky_tests PRIVATE Threads::Threads)
 if(MSVC)
     target_compile_options(ma_mac_direct_cholesky_tests PRIVATE /W4 /WX /permissive- /fp:strict)
 else()

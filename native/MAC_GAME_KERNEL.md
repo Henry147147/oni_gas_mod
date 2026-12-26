@@ -1663,11 +1663,27 @@ before the geometric and component solves are tried. Nested dissection by the
 grid line with the fewest cells orders the unknowns, Liu's elimination tree and
 the rows' subtrees give the factor's pattern, and an up-looking factorisation
 fills it. The ordering and symbolic factor are kept for the last three
-patterns; the factor is recomputed every solve on the calling thread, in a
-fixed order, so its bytes do not depend on the worker count. (Factoring the
-independent subtrees of the elimination tree side by side gives the same bytes
-but saved only about 1 ms a frame on the colony's largest region, on its few
-workers, and was left out.)
+patterns. The numeric factor is recomputed on every solve. Each row reads
+its current face weights from the system. A cached entry retains only the
+earlier neighbour and source face for each edge.
+
+With more than one worker and at least 8,192 active cells, independent
+elimination subtrees share the region's pool. Each job handles at most
+4,096 rows, or 32,768 on systems with at least 65,536 cells. A job owns
+all descendants of every row it handles. The scheduler counts each
+subtree from the leaves up, takes the largest subtrees that fit, then
+packs small subtrees together. Exactly the rows whose subtree exceeds the
+limit are left for the serial pass. No schedule subject to the same job
+limit and descendant rule can defer fewer rows. That statement concerns
+row count only. Job lengths vary, and the cost of a row depends on fill.
+
+Rows stay in increasing order within each job and in the serial pass.
+Every column's entries lie on one ancestor chain. Its private prefix
+is therefore complete before the serial pass appends the shared entries.
+Forward substitution uses those same prefixes and sends the remaining
+updates to shared rows in column order. Back substitution solves shared
+ancestors first. The order of operations at each destination stays fixed
+across worker counts, schedule changes and restarts.
 
 The route applies where the region's open cells, all coupled, factor with at
 most 700 multiply-adds a cell (`direct_pressure_fill`; the sum of the factor's

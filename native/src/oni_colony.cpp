@@ -308,6 +308,10 @@ std::shared_ptr<const NativeArenaFrame> pending_native_arena; // input lock; dia
 std::uint64_t pending_native_arena_captures=0; // counts failed captures too
 // Geometry and ownership are published before enabled and unchanged while it is set.
 MAOniColonyConfig geometry{};
+// Catalogue membership is fixed for a session. Native solid observations
+// only need this bit, including when publication is changing on the solver
+// thread. Cover every possible uint16_t element without retaining a frame.
+std::array<std::atomic<std::uint64_t>, 1024> native_fluid_bits{};
 // Per cell: 0 closed (native), 1 owned, 2 closing (a solid replaced the
 // owned fluid and the owner closes the cell at its next step; the shadow and
 // native suppression already leave it to ONI), 3 opening (a queued open of a
@@ -1265,6 +1269,11 @@ void activate(std::unique_ptr<Session> next, std::uint64_t thread) {
     live_parcel_session.store(session->status.session,std::memory_order_release);
     activity_owner.store(mac_game_activity_profile(session->world->settings().game_profile),std::memory_order_release);
     end_face_forces(true);
+    for (auto& word : native_fluid_bits) word.store(0, std::memory_order_relaxed);
+    for (const auto& material : session->catalogue->materials) {
+        const auto id = material.game.native_index; // validated below 65535
+        native_fluid_bits[id / 64].fetch_or(std::uint64_t{1} << (id % 64), std::memory_order_relaxed);
+    }
     enabled.store(true, std::memory_order_release);
 }
 
@@ -1360,8 +1369,17 @@ double liquid_mass(const MacClosedWorld& world, std::size_t i) {
     for (std::size_t k = 0; k < m.masses.size(); ++k) if (registry[k].phase == Phase::liquid) total += m.masses[k];
     return total;
 }
+// Session marks start at zero, are written as booleans and validated on
+// restore. A byte search avoids both face sweeps when no tile blocks liquid.
+bool has_liquid_blocker(const Session& s) {
+    return !s.blocking.empty() && std::memchr(s.blocking.data(), 1, s.blocking.size());
+}
 MacClosedWorld close_blocked_faces(const Session& s, MacClosedWorld world) {
     const auto& grid = world.state().grid; const auto w = grid.width, h = grid.height;
+    if (!has_liquid_blocker(s)) {
+        if (grid.closed_x.empty() && grid.closed_y.empty()) return world;
+        return world.with_closed_faces({}, {});
+    }
     std::vector<std::uint8_t> x(grid.x_width() * h, 0), y(w * grid.y_height(), 0); bool any = false;
     const auto check = [&](std::size_t a, std::size_t b) {
         if (!(s.blocking[a] || s.blocking[b]) || grid.walls[a] || grid.walls[b]) return false;
@@ -1380,6 +1398,7 @@ MacClosedWorld close_blocked_faces(const Session& s, MacClosedWorld world) {
 // one below. Legacy owners also use this for liquid arriving during flow.
 MacClosedWorld expel_blocked_liquid(Session& s, MacClosedWorld world, std::span<const double> due={}) {
     const auto& grid = world.state().grid; const auto w = grid.width, h = grid.height; std::vector<struct Move> moves;
+    if (!has_liquid_blocker(s)) return world;
     for (std::size_t i = 0; i < s.blocking.size(); ++i) {
         if ((!due.empty() && due[i]==0) || !s.blocking[i] || grid.walls[i] || !(liquid_mass(world, i) > 0)) continue;
         const auto x = i % w, yy = i / w; std::size_t best = SIZE_MAX; double most = -1;
@@ -2854,6 +2873,18 @@ bool owns(int native_cell) noexcept {
 bool beside_owned(int native_cell, bool diagonals) noexcept {
     if (!enabled.load(std::memory_order_acquire) || native_cell < 0) return false;
     const auto pitch = static_cast<int>(geometry.grid_width + 2);
+    // Interior checks use one native-to-owner conversion for the whole
+    // neighborhood. Edges, the native halo and positions outside the owner
+    // rectangle keep the individual bounds checks below.
+    const auto x = static_cast<std::uint32_t>(native_cell % pitch) - 1 - geometry.offset_x;
+    const auto y = static_cast<std::uint32_t>(native_cell / pitch) - 1 - geometry.offset_y;
+    if (x > 0 && x < geometry.width - 1 && y > 0 && y < geometry.height - 1) {
+        const auto width = geometry.width;
+        const auto i = x + static_cast<std::size_t>(y) * width;
+        const auto at = [](std::size_t j) { return owned[j].load(std::memory_order_relaxed) == 1; };
+        return at(i - 1) || at(i + 1) || at(i - width) || at(i + width) ||
+            (diagonals && (at(i - width - 1) || at(i - width + 1) || at(i + width - 1) || at(i + width + 1)));
+    }
     return owns(native_cell - 1) || owns(native_cell + 1) || owns(native_cell - pitch) || owns(native_cell + pitch) ||
         (diagonals && (owns(native_cell - pitch - 1) || owns(native_cell - pitch + 1) ||
             owns(native_cell + pitch - 1) || owns(native_cell + pitch + 1)));
@@ -2861,8 +2892,8 @@ bool beside_owned(int native_cell, bool diagonals) noexcept {
 
 bool is_fluid_element(std::uint16_t native_element) noexcept {
     if (!enabled.load(std::memory_order_acquire)) return false;
-    std::lock_guard lock(publication);
-    return latest && latest->catalogue && latest->catalogue->has_native(native_element);
+    const auto word = native_fluid_bits[native_element / 64].load(std::memory_order_relaxed);
+    return (word & (std::uint64_t{1} << (native_element % 64))) != 0;
 }
 
 void write_shadow(const NativeCells& n) noexcept {
@@ -2899,13 +2930,14 @@ void write_shadow(const NativeCells& n) noexcept {
             edited=std::move(both);
         } catch (...) {native_activity_capture_failed.store(true,std::memory_order_relaxed);return;}
     }
-    try { shadow.assign(owned_count, ShadowCell{}); solid_displacements.clear(); } catch (...) { return; }
+    try { shadow.resize(owned_count); solid_displacements.clear(); } catch (...) { return; }
     // Cells are independent: blocks run in parallel and their closes join in
     // cell order, so the queued terrain is the same as a serial pass.
     constexpr std::size_t block_size = 4096;
     const auto blocks = (owned_count + block_size - 1) / block_size;
     std::vector<std::vector<MAOniColonyTerrain>> block_closes;
-    try { block_closes.resize(blocks); } catch (...) { return; }
+    try { block_closes.resize(blocks); }
+    catch (...) { std::fill(shadow.begin(), shadow.end(), ShadowCell{}); return; }
     const auto options = mac_kernel_default_options();
     const auto threads = static_cast<unsigned>(std::max<std::size_t>(1, std::min<std::size_t>(options.threads, blocks)));
     // Legacy standalone callers do not supply game-world membership. Infer
@@ -2917,6 +2949,9 @@ void write_shadow(const NativeCells& n) noexcept {
       for (std::size_t i = block * block_size; i < std::min(owned_count, (block + 1) * block_size); ++i) {
             const std::size_t c = (geometry.offset_x + i % geometry.width + 1) + (geometry.offset_y + i / geometry.width + 1) * static_cast<std::size_t>(n.pitch);
             const auto present = n.element[0][c];
+            // A block owns each record until the worker join. Clear stale
+            // displacement, solid, fluid and germ fields before any skip.
+            shadow[i] = ShadowCell{};
             shadow[i].before = present;
             if (seal) outside_world[i].store(owned[i].load(std::memory_order_relaxed) == 0 && (present == vacuum || cat.has_native(present)) ? 1 : 0,
                 std::memory_order_relaxed);
@@ -3343,12 +3378,16 @@ void capture_shadow(const NativeCells& n,std::uint64_t native_ticket,std::span<c
         std::vector<Freeze> froze; std::vector<GermEdit> germs; NativeExchange sum; std::vector<std::pair<std::size_t, std::uint32_t>> undone;
         const auto fluid = [&](std::uint16_t e) { return e == vacuum || cat.has_native(e); };
         const bool oracle_on = germ_oracle_requested() && biology_mode.load(std::memory_order_relaxed) == 0 && !disease_table.empty();
-        for (std::size_t i = 0; i < owned_count; ++i) {
+        // Walk the same owner order, carrying the three row strides instead of
+        // dividing every local index to recover native and public positions.
+        const auto grid = geometry;
+        for (std::size_t row = 0; row < grid.height; ++row) for (std::size_t col = 0; col < grid.width; ++col) {
+            const auto i = row * grid.width + col;
             if(retiring[i].load(std::memory_order_relaxed)!=0)continue;
             const auto& sh = shadow[i];
-            const std::size_t c = (geometry.offset_x + i % geometry.width + 1) + (geometry.offset_y + i / geometry.width + 1) * static_cast<std::size_t>(n.pitch);
+            const auto c = grid.offset_x + col + 1 + (grid.offset_y + row + 1) * n.pitch;
             const auto e = n.element[1][c]; const float m = n.mass[1][c], t = n.temperature[1][c];
-            const auto cell = static_cast<std::uint32_t>((geometry.offset_x + i % geometry.width) + (geometry.offset_y + i / geometry.width) * geometry.grid_width);
+            const auto cell = static_cast<std::uint32_t>(grid.offset_x + col + (grid.offset_y + row) * grid.grid_width);
             if (sh.displaced_from != SIZE_MAX) {
                 // Native heat/biology followed the moved scalar copy. Book
                 // those changes at its real owner, whose mixture is retained.
@@ -3899,32 +3938,36 @@ MacClosedWorld evolve_germs(Session& s, MacClosedWorld world, std::span<const Ge
         } else {
             if(s.biology_pending_s.empty())s.biology_pending_s.assign(st.cells.size(),0);
             // The per-cell frame counts and the active mask live in the evolution's scratch (reused between calls).
-            auto& ticks=s.evolution.tick_counts;ticks.assign(st.cells.size(),0);unsigned maximum=0;
-            auto& counting=s.evolution.counting_cells;counting.clear();
-            auto* pending=s.biology_pending_s.data();
-            // A chunk of cells first adds the elapsed time (and notes whether any cell reached a whole frame), then only a
-            // chunk that did counts its frames; each cell's sums and subtractions are the same ones in the same order.
-            constexpr std::size_t chunk=256;constexpr double whole_frame=static_cast<double>(biology::frame_seconds);
-            for(std::size_t base=0;base<due.size();base+=chunk) {
-                const auto end=std::min(due.size(),base+chunk);
-                bool reached=false;
-                for(std::size_t i=base;i<end;++i) {pending[i]+=due[i];reached|=pending[i]>=whole_frame;}
-                if(!reached)continue;
-                for(std::size_t i=base;i<end;++i) {
-                    while(pending[i]>=whole_frame) {
-                        require(ticks[i]<8,"Activity biology interval exceeds one remote event");
-                        pending[i]-=whole_frame;++ticks[i];
+            auto& ticks=s.evolution.tick_counts;ticks.resize(st.cells.size());
+            auto& active=s.evolution.active_mask;active.resize(st.cells.size());
+            // Each clock accumulates and subtracts whole frames independently.
+            // Only the largest count matters to the serial culture updates.
+            constexpr double whole_frame=static_cast<double>(biology::frame_seconds);
+            constexpr std::size_t block=8192;
+            const auto blocks=(due.size()+block-1)/block;
+            std::vector<unsigned> maxima(blocks);
+            auto& pool=mac_kernel::pool_for(mac_kernel_default_options().threads);
+            pool.run(blocks,[&](std::size_t b) {
+                unsigned most=0;
+                for(std::size_t i=b*block,end=std::min(due.size(),i+block);i<end;++i) {
+                    auto& pending=s.biology_pending_s[i];
+                    pending+=due[i];
+                    unsigned count=0;
+                    while(pending>=whole_frame) {
+                        require(count<8,"Activity biology interval exceeds one remote event");
+                        pending-=whole_frame;++count;
                     }
-                    if(ticks[i]>0)counting.push_back(i);
-                    maximum=std::max<unsigned>(maximum,ticks[i]);
+                    ticks[i]=static_cast<std::uint8_t>(count);
+                    active[i]=count!=0;
+                    most=std::max(most,count);
                 }
-            }
-            // Frame f runs the cells that count more than f frames: all of them first, then each frame drops those that stop.
-            auto& active=s.evolution.active_mask;active.assign(st.cells.size(),0);
+                maxima[b]=most;
+            });
+            const auto maximum=maxima.empty() ? 0U : *std::max_element(maxima.begin(),maxima.end());
             part("ticks");
             for(unsigned f=0;f<maximum;++f) {
-                if(f==0)for(const auto i:counting)active[i]=1;
-                else for(const auto i:counting)if(static_cast<unsigned>(ticks[i])==f)active[i]=0;
+                if(f!=0)std::transform(ticks.begin(),ticks.end(),active.begin(),
+                    [f](std::uint8_t count) { return count>f; });
                 if(f==0) {
                     // The first frame has the widest mask: every medium the frames ask for is read now, on the pool.
                     s.evolution.prefill(cells,active);

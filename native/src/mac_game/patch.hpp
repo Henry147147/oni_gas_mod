@@ -127,12 +127,17 @@ class PatchTransport {
       for (std::size_t block = 0; block * chunk < count; ++block)
         run(block);
   }
+  // Only a sealed face between different regions has two independent
+  // impact loads. Keep them out of the records traversed by every cell.
+  struct Impact {
+    double left_heat, right_heat, left_wall, right_wall,
+        left_wall_operands, right_wall_operands;
+  };
   struct DualUpdate {
     bool x;
     std::size_t f;
-    double j, heat, wall, left_heat, right_heat, left_wall, right_wall,
-        wall_operands, left_wall_operands, right_wall_operands;
-    bool isolated;
+    double j, heat, wall, wall_operands;
+    const Impact *isolated;
   };
   // Scratch kept across advances for its capacity. Nothing physical
   // carries over: every entry an advance reads it writes first, except the
@@ -161,6 +166,7 @@ class PatchTransport {
       owned_scratch;
   std::vector<std::pair<bool, std::size_t>> dual_faces_scratch;
   std::vector<DualUpdate> dual_storage;
+  std::vector<Impact> impact_storage;
 
   // Profile 10 layered vertical remap of one donor for one event. A cell
   // holding gas and liquid keeps its phases in gravity order: horizontal
@@ -894,31 +900,20 @@ public:
           }
         });
       }
-      if(dual_storage.size()<dual_faces.size())dual_storage.resize(dual_faces.size());
+      if (dual_storage.size() < dual_faces.size()) {
+        dual_storage.resize(dual_faces.size());
+      }
+      if (impact_storage.size() < dual_faces.size()) impact_storage.resize(dual_faces.size());
       std::span<DualUpdate> dual(dual_storage.data(),dual_faces.size());
       const auto gather = [&](std::size_t position) {
         const auto [x, f] = dual_faces[position];
         const auto &left = x ? g.xl : g.yl, &right = x ? g.xr : g.yr;
         const auto &j = x ? result.jx : result.jy;
         const auto &fn = x ? fx : fy, &ft = x ? fy : fx;
-        const std::size_t cw = x ? g.XW : g.W, ch = x ? g.H : g.YH,
-                          NF = j.size();
-        // Nonperiodic prototype; periodic paths remain on the component
-        // reference.
-        const auto normal_prev = [&](std::size_t a) {
-          return x ? (a % cw ? a - 1 : NF) : (a / cw ? a - cw : NF);
-        };
-        const auto normal_next = [&](std::size_t a) {
-          return x ? (a % cw + 1 < cw ? a + 1 : NF)
-                   : (a / cw + 1 < ch ? a + cw : NF);
-        };
-        const auto transverse_prev = [&](std::size_t a) {
-          return x ? (a / cw ? a - cw : NF) : (a % cw ? a - 1 : NF);
-        };
-        const auto transverse_next = [&](std::size_t a) {
-          return x ? (a / cw + 1 < ch ? a + cw : NF)
-                   : (a % cw + 1 < cw ? a + 1 : NF);
-        };
+        // Patch transport rejects periodic grids. A fluid endpoint
+        // implies a neighbouring normal face, even at a wall.
+        const auto cw = x ? g.XW : g.W;
+        const auto cx = f % cw, cy = f / cw;
         const auto cm = [](const auto &values, k::Index i) {
           return i == k::none ? 0 : values[i];
         };
@@ -931,30 +926,8 @@ public:
             throw std::runtime_error("Private local face J without inertia");
           return I > 0 ? j[a] / I : 0.;
         };
-        const auto normal = [&](std::size_t upper) {
-          const auto prev = normal_prev(upper);
-          return prev != NF && left[upper] != k::none
-                     ? .5 * (fn[prev] + fn[upper])
-                     : 0.;
-        };
-        const auto transverse = [&](std::size_t upper) {
-          if (transverse_prev(upper) == NF)
-            return 0.;
-          const auto cx = upper % cw, cy = upper / cw;
-          double a = 0, b = 0;
-          if (x) {
-            if (cx > 0)
-              a = ft[g.yface(cx - 1, cy)];
-            if (cx < g.W)
-              b = ft[g.yface(cx, cy)];
-          } else {
-            if (cy > 0)
-              a = ft[g.xface(cx, cy - 1)];
-            if (cy < g.H)
-              b = ft[g.xface(cx, cy)];
-          }
-          return .5 * (a + b);
-        };
+        const bool fixed =
+            left[f] == k::none || right[f] == k::none || g.closed(!x, f);
         const bool isolated =
             left[f] != k::none && right[f] != k::none &&
             topology->labels[left[f]] != topology->labels[right[f]];
@@ -984,7 +957,7 @@ public:
                          incoming_k = part * .5 * donor_v * donor_v;
             jin += incoming_j;
             kin += incoming_k;
-            if (incoming_j != 0 || incoming_k != 0) {
+            if ((isolated || fixed) && (incoming_j != 0 || incoming_k != 0)) {
               const auto owner =
                   left[other] != k::none ? left[other] : right[other];
               if (owner == k::none)
@@ -1004,19 +977,35 @@ public:
                   throw std::runtime_error(
                       "Private wall impact crossed a third region");
               }
-              const bool fixed =
-                  left[f] == k::none || right[f] == k::none || g.closed(!x, f);
               if (fixed)
                 wall_operands += std::abs(incoming_j);
             }
           }
         };
-        edge(normal(f), normal_prev(f), true);
-        if (normal_next(f) != NF)
-          edge(normal(normal_next(f)), normal_next(f), false);
-        edge(transverse(f), transverse_prev(f), true);
-        if (transverse_next(f) != NF)
-          edge(transverse(transverse_next(f)), transverse_next(f), false);
+        const auto step = x ? std::size_t{1} : g.W;
+        if (left[f] != k::none)
+          edge(.5 * (fn[f - step] + fn[f]), f - step, true);
+        if (right[f] != k::none)
+          edge(.5 * (fn[f] + fn[f + step]), f + step, false);
+        // Both transverse edges use the same column (x) or row (y).
+        // Keep the low and high contributions in their original order.
+        if (x) {
+          const auto across = [&](std::size_t row) {
+            const double a = cx > 0 ? ft[g.yface(cx - 1, row)] : 0.;
+            const double b = cx < g.W ? ft[g.yface(cx, row)] : 0.;
+            return .5 * (a + b);
+          };
+          if (cy > 0) edge(across(cy), f - cw, true);
+          if (cy + 1 < g.H) edge(across(cy + 1), f + cw, false);
+        } else {
+          const auto across = [&](std::size_t col) {
+            const double a = cy > 0 ? ft[g.xface(col, cy - 1)] : 0.;
+            const double b = cy < g.H ? ft[g.xface(col, cy)] : 0.;
+            return .5 * (a + b);
+          };
+          if (cx > 0) edge(across(cx), f - 1, true);
+          if (cx + 1 < g.W) edge(across(cx + 1), f + 1, false);
+        }
         const double keep = inertia(f, mass) - outgoing;
         if (keep < 0)
           throw std::runtime_error("Private local dual CFL failed");
@@ -1025,22 +1014,12 @@ public:
                      I1 = inertia(f, next_mass);
         if (js != 0 && I1 == 0)
           throw std::runtime_error("Private local dual J without new inertia");
-        const bool fixed =
-            left[f] == k::none || right[f] == k::none || g.closed(!x, f);
         const double next = fixed ? 0 : js;
-        dual[position] = {x,
-                          f,
-                          next,
-                          ktr - (next == 0 ? 0 : .5 * next * (next / I1)),
-                          fixed ? -js : 0,
-                          left_heat,
-                          right_heat,
-                          left_wall,
-                          right_wall,
-                          wall_operands,
-                          left_wall_operands,
-                          right_wall_operands,
-                          isolated};
+        if (isolated)
+          impact_storage[position] = {left_heat, right_heat, left_wall, right_wall,
+                                      left_wall_operands, right_wall_operands};
+        dual[position] = {x, f, next, ktr - (next == 0 ? 0 : .5 * next * (next / I1)),
+                          fixed ? -js : 0, wall_operands, isolated ? &impact_storage[position] : nullptr};
       };
       independent_entries(dual_faces.size(), gather);
       // Wall loads in the dual list's order, and the region receipts.
@@ -1058,8 +1037,8 @@ public:
               regions->momentum_receipt(cell, entry.x, value, operands);
           };
           if (entry.isolated) {
-            receipt(l, entry.left_wall, entry.left_wall_operands);
-            receipt(r, entry.right_wall, entry.right_wall_operands);
+            receipt(l, entry.isolated->left_wall, entry.isolated->left_wall_operands);
+            receipt(r, entry.isolated->right_wall, entry.isolated->right_wall_operands);
           } else
             receipt(l != k::none ? l : r, entry.wall, entry.wall_operands);
         }
@@ -1095,10 +1074,10 @@ public:
             // A sealed face is two independent walls. Return impact
             // heat to its donor region rather than sharing it across
             // the closed door according to unrelated opposite mass.
-            if (entry.left_heat != 0)
-              result.energy[l] += entry.left_heat;
-            if (entry.right_heat != 0)
-              result.energy[r] += entry.right_heat;
+            if (entry.isolated->left_heat != 0)
+              result.energy[l] += entry.isolated->left_heat;
+            if (entry.isolated->right_heat != 0)
+              result.energy[r] += entry.isolated->right_heat;
           } else if (entry.heat != 0) {
             if (sum == 0)
               throw std::runtime_error("Private local heat without material");
@@ -1188,10 +1167,10 @@ public:
               const auto l = (entry.x ? g.xl : g.yl)[entry.f],
                          r = (entry.x ? g.xr : g.yr)[entry.f];
               if (entry.isolated) {
-                if (l == i && entry.left_heat != 0)
-                  energy_i += entry.left_heat;
-                if (r == i && entry.right_heat != 0)
-                  energy_i += entry.right_heat;
+                if (l == i && entry.isolated->left_heat != 0)
+                  energy_i += entry.isolated->left_heat;
+                if (r == i && entry.isolated->right_heat != 0)
+                  energy_i += entry.isolated->right_heat;
               } else if (entry.heat != 0) {
                 const double ml = l == k::none ? 0 : mass[l],
                              mr = r == k::none ? 0 : mass[r], sum = ml + mr;

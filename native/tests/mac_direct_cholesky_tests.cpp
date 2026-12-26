@@ -6,7 +6,10 @@
 #include "mac_direct_cholesky.hpp"
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <functional>
 #include <iostream>
+#include <thread>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -222,6 +225,55 @@ int main() {
       check(!direct::factor(symbolic, pair, {.25, .25}, {-.25, -.25}, factor), "A singular system was factored");
       check(!direct::factor(symbolic, pair, {1., std::nan("")}, {-.5, -.5}, factor), "A non-finite system was factored");
       check(direct::factor(symbolic, pair, {1., 1.}, {-.5, -.5}, factor), "A positive definite pair was refused");
+    }
+    // Exercise both passes across job boundaries in a connected room.
+    // The serial tail must be exactly the rows whose descendants cannot
+    // fit in a job. A failed job must not poison the next solve.
+    {
+      struct Workers {
+        void run(std::size_t count, const std::function<void(std::size_t)>& job) const {
+          std::thread odd([&] { for (std::size_t i = 1; i < count; i += 2) job(i); });
+          for (std::size_t i = 0; i < count; i += 2) job(i);
+          odd.join();
+        }
+      } workers;
+      const auto system = build(108, 87, frame(108, 87), random, 1e3);
+      const auto& graph = system.graph;
+      const auto symbolic = direct::analyse(graph, direct::nested_dissection(graph));
+      direct::Factor reference, actual;
+      check(direct::factor(symbolic, graph, system.diagonal, system.off, reference), "Serial large factor failed");
+      std::vector<double> expected, out, work;
+      direct::solve(symbolic, reference, system.rhs, expected, work);
+      const auto weight = [&](std::size_t f) { return system.off[f]; };
+      std::vector<std::size_t> descendants(symbolic.n);
+      for (std::size_t i = 0; i < symbolic.n; ++i)
+        for (auto k = i; k != direct::absent; k = symbolic.parent[k]) ++descendants[k];
+      for (const std::size_t limit : {1, 41, 4096, 32768}) {
+        const auto plan = direct::schedule(symbolic, limit);
+        std::vector<std::size_t> jobs(symbolic.n, direct::absent);
+        for (std::size_t job = 0; job + 1 < plan.offsets.size(); ++job) {
+          check(!job || plan.offsets[job + 1] - plan.offsets[job] <= limit, "Oversized job");
+          for (auto k = plan.offsets[job]; k < plan.offsets[job + 1]; ++k) {
+            const auto i = plan.order[k];
+            check(jobs.at(i) == direct::absent, "Duplicate scheduled row");
+            jobs[i] = job;
+          }
+        }
+        for (std::size_t i = 0; i < symbolic.n; ++i) {
+          const auto j = symbolic.parent[i];
+          check(jobs[i] != direct::absent && (jobs[i] == 0) == (descendants[i] > limit), "Unexpected deferred row");
+          check(j == direct::absent || !jobs[j] || jobs[j] == jobs[i], "Cross-job dependency");
+        }
+        auto diagonal = system.diagonal;
+        diagonal[symbolic.perm[plan.order.back()]] = -1;
+        check(!direct::factor_rows(symbolic, diagonal, weight, actual, workers, &plan), "Bad pivot accepted");
+        check(direct::factor_rows(symbolic, system.diagonal, weight, actual, workers, &plan), "Factor retry failed");
+        check(reference.Li == actual.Li && reference.Lx.size() == actual.Lx.size() &&
+              !std::memcmp(reference.Lx.data(), actual.Lx.data(), actual.Lx.size() * sizeof(double)), "Scheduled factor differs");
+        direct::solve(symbolic, actual, system.rhs, out, work, workers, &plan);
+        check(out.size() == expected.size() && !std::memcmp(out.data(), expected.data(), out.size() * sizeof(double)),
+              "Scheduled solution differs");
+      }
     }
     std::cout << "PASS sparse Cholesky of pressure systems: " << systems.size()
               << " shapes against a dense long double factorisation (largest relative error " << worst_error

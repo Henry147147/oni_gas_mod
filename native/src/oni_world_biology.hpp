@@ -159,7 +159,6 @@ public:
     void frame(Field&, Clocks&, Accounts&, std::vector<Edit>&, std::span<const std::uint8_t> active={});
     // Per-cell frame counts and the active mask of a series, kept here only to reuse their storage.
     std::vector<std::uint8_t> tick_counts, active_mask;
-    std::vector<std::size_t> counting_cells;
 private:
     struct Slot { std::uint32_t fluid_stamp = 0, fluid = 0, queue_stamp = 0, frame_stamp = 0, first = 0, end = 0; };
     struct Contribution { std::size_t cell = 0; std::uint64_t identity = 0; double change = 0; std::size_t sequence = 0; };

@@ -31,7 +31,11 @@ inline LiquidBoundaryAdvance advance_liquid_boundary(
             return {MacGameKernelAccess::advance_guarded(open,seconds,budget,{},frame),0,0};
         return {open.advanced(seconds,budget,MacExecutionPolicy::production),0,0};
     }
-    const mac_kernel::Grid faces(grid);
+    // A nonperiodic interior face joins the two adjacent cells. Visit the
+    // faces of marked cells directly instead of constructing the kernel's
+    // whole-grid topology, and count a shared face only once.
+    const auto w=grid.width,h=grid.height;
+    const auto nx=grid.x_width()*h,ny=w*grid.y_height();
     // Only cells incident to a marked face need a composition scan. A single
     // sparse membrane must not add a whole-world, all-species traversal.
     std::vector<std::uint8_t> wet(state.cells.size(),2);
@@ -43,17 +47,21 @@ inline LiquidBoundaryAdvance advance_liquid_boundary(
         }
         return wet[i]!=0;
     };
-    std::vector<std::uint8_t> x(faces.NX),y(faces.NY),incident_x(faces.NX),incident_y(faces.NY);
+    std::vector<std::uint8_t> x(nx),y(ny),incident_x(nx),incident_y(ny);
     std::size_t available=0;
-    const auto mark=[&](const auto& left,const auto& right,auto& mask,auto& incident) {
-        for(std::size_t f=0;f<mask.size();++f) {
-            const auto a=left[f],b=right[f];
-            if(a==mac_kernel::none || b==mac_kernel::none || !(blocked[a] || blocked[b]))continue;
-            incident[f]=1;mask[f]=is_wet(a) || is_wet(b);
-            if(!mask[f])++available;
-        }
+    const auto mark=[&](std::size_t i,std::size_t j,std::size_t f,auto& mask,auto& incident) {
+        if(grid.walls[j] || incident[f])return;
+        incident[f]=1;mask[f]=is_wet(i) || is_wet(j);
+        if(!mask[f])++available;
     };
-    mark(faces.xl,faces.xr,x,incident_x);mark(faces.yl,faces.yr,y,incident_y);
+    for(std::size_t i=0;i<blocked.size();++i) {
+        if(!blocked[i] || grid.walls[i])continue;
+        const auto col=i%w,row=i/w;
+        if(col>0)mark(i,i-1,grid.x_face(col,row),x,incident_x);
+        if(col+1<w)mark(i,i+1,grid.x_face(col+1,row),x,incident_x);
+        if(row>0)mark(i,i-w,grid.y_face(col,row),y,incident_y);
+        if(row+1<h)mark(i,i+w,grid.y_face(col,row+1),y,incident_y);
+    }
     const auto initial_available=available;
     std::size_t retries=0;
     for(;;) {
@@ -79,10 +87,12 @@ inline LiquidBoundaryAdvance advance_liquid_boundary(
                 "Liquid boundary retry made no progress");
             for(const auto& edge:conflict.faces) {
                 auto& mask=edge.x?x:y;const auto& incident=edge.x?incident_x:incident_y;
-                const auto& left=edge.x?faces.xl:faces.yl;const auto& right=edge.x?faces.xr:faces.yr;
                 check(edge.face<mask.size() && incident[edge.face] && !mask[edge.face],
                     "Liquid boundary conflict is closed or nonincident");
-                const auto a=left[edge.face],b=right[edge.face];
+                // A vertical grid line has one extra face per row. The
+                // incident mark proves both endpoints are interior.
+                const auto b=edge.x?edge.face-edge.face/grid.x_width():edge.face;
+                const auto a=b-(edge.x?1:w);
                 check((edge.donor==a && edge.target==b) || (edge.donor==b && edge.target==a),
                     "Liquid boundary conflict endpoints differ");
                 mask[edge.face]=1;--available;
