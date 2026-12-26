@@ -1598,8 +1598,9 @@ class EvidenceTests(unittest.TestCase):
     def test_speed_reaches_the_configuration_only_when_requested(self):
         args = argparse.Namespace(mode="colony-owner", frames=60, timeout=600, keep_open=False)
         self.assertNotIn("Speed", runner.colony_configuration(args, "c", None, 0))
-        args.speed = 2
-        self.assertEqual(runner.colony_configuration(args, "c", None, 0)["Speed"], 2)
+        for speed in (1, 2, 3):
+            args.speed = speed
+            self.assertEqual(runner.colony_configuration(args, "c", None, 0)["Speed"], speed)
 
     def test_vanilla_load_passes_only_on_refusal(self):
         refused = {"Status": "passed", "Stage": "vanilla-load-refused", "VanillaLoadResult": -1}
@@ -2763,7 +2764,7 @@ class LongRunLimitTests(unittest.TestCase):
 
     def test_runner_and_visual_demo_requests_match_the_managed_configuration_and_limits(self):
         source = CONFIGURATION_SOURCE.read_text(encoding="utf-8")
-        fields = set(re.findall(r"public (?:bool|int|string) (\w+) =", source))
+        fields = set(re.findall(r"public (?:bool|int\??|string) (\w+) =", source))
         everything = _run_args(frames=30000, timeout=172800, long_run=True, verify_natural_autosave=True, verify_persistent_actors=True,
                                verify_live_breathing=True, verify_transient_particles=True, subnormal_carbon_particle=True,
                                verify_save_io_recovery=True, reload_in_process=True)

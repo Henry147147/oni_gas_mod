@@ -57,8 +57,8 @@ namespace MixedAtmospheres.Oni
         // One fixed comparison arena of docs/base-game-floor.md (f1..f5), under
         // the colony owner or, in mode colony-vanilla, ONI's own simulation.
         public string Floor = "";
-        // The game speed the colony keeps once it plays: 1 normal, 2 fast, 3 ultra.
-        public int Speed = 1;
+        // Omitted keeps the loaded game's speed. An explicit 1 selects normal.
+        public int? Speed = null;
         // In-game system checks (ColonyScenarios), including fixture reloads.
         public string Scenario = "";
         // Ten ONI cycles are about 30,000 native frames of 0.2 s. A long run is

@@ -34,7 +34,7 @@ internal static class ColonyValidationLimitsTests
             var defaults=Valid(new ColonyValidationConfiguration());
             check(defaults.Mode=="snapshot-copy" && defaults.CompletedFrames==30 && defaults.TimeoutSeconds==600 && defaults.LoadSavePath=="" &&
                 !defaults.LongRun && defaults.TelemetryIntervalFrames==ColonyValidationLimits.DefaultTelemetryIntervalFrames &&
-                defaults.Floor=="" && defaults.Scenario=="" && defaults.Speed==1 && !defaults.OverwriteSave && !defaults.VanillaLoad && !defaults.QuitFromMainMenu);
+                defaults.Floor=="" && defaults.Scenario=="" && !defaults.Speed.HasValue && !defaults.OverwriteSave && !defaults.VanillaLoad && !defaults.QuitFromMainMenu);
             check(ColonyValidationLimits.Modes.Length==41 && ColonyValidationLimits.Modes.Distinct().Count()==41 &&
                 ColonyValidationLimits.Modes.Contains("colony-owner-inactive") &&
                 ColonyValidationLimits.Modes.Contains("native-configured-domain") && ColonyValidationLimits.Modes.Contains("native-configured-water-domain") && ColonyValidationLimits.Modes.Contains("native-configured-vacuum-domain"));
