@@ -41,6 +41,7 @@ static partial class Proof
     {
         // The exactness controls below compare every value with the full computation; the map's
         // bands have their own control (TextureBands).
+        PublicCellIndex();
         ColonyTextureBands.Enabled = false;
         var ids = new[] { "oxygen", "nitrogen", "carbon_dioxide", "hydrogen", "chlorine", "water", "oil" };
         var mm = new[] { .0319988, .0280134, .0440095, .002016, .0709, .01801528, .1 };

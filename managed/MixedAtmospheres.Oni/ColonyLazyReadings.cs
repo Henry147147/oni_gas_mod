@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using MixedAtmospheres.Core;
 
@@ -34,7 +35,57 @@ namespace MixedAtmospheres.Oni
         internal long ReleasedAt;      // Stopwatch ticks when replaced; 0 while published or being filled
         internal long ReleasedAfter;   // the pool's release count when this one was released
         internal bool Pooled;
-        internal bool Sorted;          // PublicCell ascending: lookups bisect
+        internal bool Sorted;
+        // A 20-bit row index shares each slot with a 12-bit generation.
+        // Zero is reserved for untouched slots. Clear once on wrap.
+        private const int GenerationStep = 1 << 20;
+        private int generation;
+        private int[] cellIndices = Array.Empty<int>();
+        internal bool DirectReady { get; private set; }
+        internal int IndexBytes => cellIndices.Length * sizeof(int);
+        internal void ResetIndex() { DirectReady = false; Index = null; }
+
+        // Build a direct index while the pooled buffer is still private.
+        // The 2^20-cell limit caps it at 4 MiB per buffer. A generation
+        // tag rejects stale rows on reuse without clearing every frame.
+        internal void PrepareIndex()
+        {
+            ResetIndex(); Sorted = true;
+            if (Count == 0) return;
+            var rows = Readings;
+            var last = rows[Count - 1].PublicCell;
+            var direct = Pooled && ColonyCompactReadings.Enabled && Count >= 256 && last < GenerationStep;
+            if (direct)
+            {
+                if (cellIndices.Length <= last) cellIndices = new int[(last + 16384) & ~16383u];
+                generation = unchecked(generation + GenerationStep);
+                if (generation == 0)
+                {
+                    Array.Clear(cellIndices, 0, cellIndices.Length);
+                    generation = GenerationStep;
+                }
+            }
+            var stamp = generation;
+            var indices = cellIndices;
+            uint previous = 0;
+            for (var i = 0; i < Count; ++i)
+            {
+                var cell = rows[i].PublicCell;
+                if (cell > last || (i > 0 && cell <= previous)) { Sorted = false; return; }
+                if (direct) indices[cell] = i | stamp;
+                previous = cell;
+            }
+            DirectReady = direct;
+        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal int DirectIndex(int cell)
+        {
+            var indices = cellIndices;
+            if ((uint)cell >= (uint)indices.Length) return -1;
+            var index = indices[cell] ^ generation;
+            // Mismatched generations leave a high bit set, above Count.
+            return (uint)index < (uint)Count ? index : -1;
+        }
         internal ColonyCompactReadings.Cache? CompactCache;
         internal Dictionary<int, int>? Index; // otherwise, built once on first lookup
     }
@@ -84,7 +135,7 @@ namespace MixedAtmospheres.Oni
                 }
                 if(ColonyCompactReadings.Enabled && chosen.Pooled && chosen.CompactCache==null)
                     chosen.CompactCache=new ColonyCompactReadings.Cache(sharedSlots??=new ColonyCompactReadings.Cache.Slot[SharedCompactSlots]);
-                chosen.ReleasedAt = 0; chosen.Lease = ++leases; chosen.CompactCache?.Activate(chosen.Lease); chosen.Index = null; chosen.Count = chosen.PartCount = 0;
+                chosen.ReleasedAt = 0; chosen.Lease = ++leases; chosen.CompactCache?.Activate(chosen.Lease); chosen.ResetIndex(); chosen.Count = chosen.PartCount = 0;
             }
             return chosen;
         }
@@ -119,23 +170,34 @@ namespace MixedAtmospheres.Oni
         public IReadOnlyDictionary<int, MixturePresentation> Describe(MixturePresentationModel model) => new ColonyLazyPresentations(this, model);
         internal bool Current => Volatile.Read(ref buffer.Lease) == lease;
 
+        private static int Bisect(OniNativeColony.Reading[] readings, int count, uint cell)
+        {
+            int low = 0, high = count;
+            while (low < high)
+            {
+                var mid = (low + high) >> 1;
+                if (readings[mid].PublicCell < cell) low = mid + 1; else high = mid;
+            }
+            return low < count && readings[low].PublicCell == cell ? low : -1;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private int IndexOf(int cell)
         {
-            var readings = buffer.Readings;
-            if (buffer.Sorted)
+            if (buffer.DirectReady)
             {
-                int low = 0, high = buffer.Count - 1;
-                while (low <= high)
-                {
-                    var mid = (low + high) >> 1; var value = readings[mid].PublicCell;
-                    if (value == (uint)cell) return mid;
-                    if (value < (uint)cell) low = mid + 1; else high = mid - 1;
-                }
-                return -1;
+                var indexOfCell = buffer.DirectIndex(cell);
+                return Current ? indexOfCell : -1;
             }
+            return buffer.Sorted ? Bisect(buffer.Readings, buffer.Count, (uint)cell) : UnsortedIndex(cell);
+        }
+
+        private int UnsortedIndex(int cell)
+        {
             var index = buffer.Index;
             if (index == null)
             {
+                var readings = buffer.Readings;
                 index = new Dictionary<int, int>(buffer.Count);
                 for (var i = 0; i < buffer.Count; ++i) index[(int)readings[i].PublicCell] = i;
                 buffer.Index = index;

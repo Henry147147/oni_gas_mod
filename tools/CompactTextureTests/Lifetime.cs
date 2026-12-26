@@ -11,6 +11,67 @@ static partial class Proof
         cache.Key(temporary, 918);
         return new WeakReference(temporary);
     }
+    static void PublicCellIndex()
+    {
+        var rows=new OniNativeColony.Reading[8192];
+        var buffer=new ColonyReadingBuffer{Readings=rows,Pooled=true,Lease=1};
+        ColonyLazyReadings Prepare(int count,bool direct,bool sorted)
+        {
+            ++buffer.Lease; buffer.Count=count; buffer.PrepareIndex();
+            direct &= ColonyCompactReadings.Enabled;
+            Check(buffer.DirectReady==direct&&buffer.Sorted==sorted,"index selection");
+            Check(buffer.IndexBytes<=(ColonyCompactReadings.Enabled?4*1_048_576:0),"bounded index memory");
+            if (direct)
+                for (var i=0; i<count; ++i)
+                    if(buffer.DirectIndex((int)rows[i].PublicCell)!=i)throw new Exception("incorrect reading index");
+            var lookup=new ColonyLazyReadings(buffer,null!,1,(_,_)=>{});
+            var expected=rows.Take(count).Select(r=>(int)r.PublicCell).ToHashSet();
+            for(int key=-1;key<20000;key++)
+                if(lookup.ContainsKey(key)!=expected.Contains(key)) throw new Exception("reading index differs at "+key);
+            foreach(var key in expected)if(!lookup.ContainsKey(key))throw new Exception("reading absent at "+key);
+            return lookup;
+        }
+        for(var i=0;i<rows.Length;i++)rows[i].PublicCell=(uint)i*2;
+        var original=Prepare(rows.Length,true,true);
+        for(var i=0;i<4096;i++)rows[i].PublicCell=(uint)i*2+1;
+        Prepare(4096,true,true); // holes and stale slots beyond the new count
+        Check(!original.ContainsKey(0),"old lease after rebuilding public cell index");
+        rows[4095].PublicCell=uint.MaxValue; Prepare(4096,false,true);
+        rows[4095].PublicCell=5; Prepare(4096,false,false); // first out-of-order key exceeds last
+        rows[4095].PublicCell=8191; rows[127].PublicCell=rows[126].PublicCell;
+        Prepare(4096,false,false); // duplicate: existing dictionary semantics
+        Prepare(0,false,true);
+        Prepare(5,false,true);
+        rows[127].PublicCell=255;
+        buffer.Pooled=false;Prepare(4096,false,true);
+        buffer.Pooled=true;
+        for(var i=0;i<rows.Length;i++)rows[i].PublicCell=(uint)(i*7+i/13);
+        Prepare(rows.Length,true,true); // capacity growth and holes across page boundaries
+        rows[^1].PublicCell=1_048_576;Prepare(rows.Length,false,true);
+
+        // A cell near the far edge should be cheap even on a nearly empty map.
+        for(var i=0;i<rows.Length;i++)rows[i].PublicCell=(uint)(128*i+127);
+        var sparse=Prepare(rows.Length,true,true);
+        Check(buffer.IndexBytes==(ColonyCompactReadings.Enabled?4*1_048_576:0),"maximum public cell allocation");
+        Parallel.For(0,4,worker=>
+        {
+            for(var cell=worker;cell<=1_048_576;cell+=4)
+                if(sparse.ContainsKey(cell)!=((cell&127)==127))throw new Exception("concurrent sparse lookup");
+        });
+        for(var i=0;i<rows.Length;i++)rows[i].PublicCell=(uint)i;
+        var dense=Prepare(rows.Length,true,true);
+        Check(!sparse.ContainsKey(127)&&!dense.ContainsKey(1_048_575),"sparse lease or old high slot reused");
+        Prepare(255,false,true); Prepare(256,true,true);
+
+        // Row 0 used to occupy cell 0. Revisit the same generation after
+        // wrap with cell 0 absent, and check both the old lease and the hole.
+        var old=Prepare(256,true,true);
+        for(var i=0;i<256;i++)rows[i].PublicCell=(uint)(i+1);
+        for(var i=0;i<4094;i++){++buffer.Lease;buffer.PrepareIndex();}
+        var wrapped=Prepare(256,true,true);
+        Check(!old.ContainsKey(0)&&!wrapped.ContainsKey(0)&&wrapped.ContainsKey(256),"generation wrap");
+    }
+
     static unsafe int SlotBytes() => sizeof(ColonyCompactReadings.Cache.Slot);
     static (ColonyReadingBuffer Buffer, ColonyPresentation.Table Table) BufferOf(List<(ColonyPresentation.Table Table, OniNativeColony.Reading Cell)> cases, int count)
     {

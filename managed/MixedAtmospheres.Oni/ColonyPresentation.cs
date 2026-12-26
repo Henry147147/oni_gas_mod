@@ -183,8 +183,8 @@ namespace MixedAtmospheres.Oni
                 OniNativeColony.Check(OniNativeColony.Readings(out var frame, null, 0, out var count, null, 0, out var partCount));
                 buffer = ColonyReadingPool.Acquire((int)count, (int)partCount);
                 OniNativeColony.Check(OniNativeColony.Readings(out frame, buffer.Readings, (uint)buffer.Readings.Length, out count, buffer.Parts, (uint)buffer.Parts.Length, out partCount));
-                buffer.Count = (int)count; buffer.PartCount = (int)partCount; buffer.Frame = frame; buffer.Sorted = true;
-                for (var i = 1; i < buffer.Count && buffer.Sorted; ++i) buffer.Sorted = buffer.Readings[i - 1].PublicCell < buffer.Readings[i].PublicCell;
+                buffer.Count = (int)count; buffer.PartCount = (int)partCount; buffer.Frame = frame;
+                buffer.PrepareIndex();
                 publishedFrame = frame;
                 CopyMilliseconds = Milliseconds(started);
                 if (publicationLog) Debug.Log(FormattableString.Invariant($"[Mixed Atmospheres] presentation copy frame {frame} copy_ms {CopyMilliseconds:F3}"));
