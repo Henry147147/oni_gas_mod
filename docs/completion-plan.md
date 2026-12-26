@@ -8,6 +8,11 @@ still require separate authorization.
 
 Amendments:
 
+- **Memory and performance, user decision 2026-12-26.** There is no
+  2 GiB RAM target. More memory is acceptable when it improves performance.
+  Report peak memory alongside timings. Keep snapshot retention bounded and
+  monitor the publication queue for growth.
+
 - **Newer game builds that change nothing the mod uses, user decision
   2026-11-26:** "please also make the mod not fail on update if nothing
   the mod touches is changed. work on this ASAP and prioritize it over the
@@ -913,8 +918,8 @@ Rendering projections are never authoritative for composition or pressure.
   cost <= 62.5 ms per 0.1 simulated seconds, sustained 1× and at least 30 FPS in
   normal play. Include evolving gas, mixed phases, machines and entirely changed
   presentation frames; uniform equilibrium cannot certify active-cell acceptance.
-  Target <= 2 GiB additional mod memory, bounded snapshot retention and no growing
-  publication backlog. Worker sampling and colour lookup allocate zero after
+  Measure additional memory. Keep snapshot retention bounded and prevent
+  publication backlog growth. Worker sampling and colour lookup allocate zero after
   publication. Fault-free 10,000-cell decompression and 1,000-cell flooding/phase
   events must recover to sustained 1× within 30 wall-clock seconds.
 - Long runs: 100-cycle regression colonies for each pack and both modes;

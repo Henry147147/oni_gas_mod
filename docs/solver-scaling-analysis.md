@@ -69,7 +69,7 @@ historical evidence of the unresolved real-time gap, not current capacity status
   cell, or 11.7 million per cell per 0.1 s. The budget is about 1,700
   (one core) or 20,000 (12 cores).
 - **Memory:** peak memory is about 13 KB per cell. That projects to
-  3.1–3.8 GB at 250,000 cells, against the 2 GiB target. Checkpoints are only
+  3.1–3.8 GB at 250,000 cells, against the former 2 GiB target. Checkpoints are only
   about 190 B per cell; the peak is per-substep transient state.
 
 ## Where the time goes

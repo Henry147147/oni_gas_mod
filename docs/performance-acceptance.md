@@ -2580,7 +2580,7 @@ and records the current numbers. No target passes yet.
 | 100,000 active cells, Ryzen 5900X | ≤ 25 ms per 0.1 simulated s (≤ 50 ms per 0.2 s frame) |
 | 250,000 active cells across all asteroids, 32 duplicants | p95 solver plus adapter ≤ 62.5 ms per 0.1 s (≤ 125 ms per frame), sustained 1× and ≥ 30 FPS in normal play |
 | Scene | Evolving gas, mixed phases, machines and entirely changed presentation frames; uniform equilibrium cannot certify |
-| Memory | ≤ 2 GiB extra, bounded snapshot retention, no growing publication backlog |
+| Memory | Report usage. Allow more RAM for speed, keep snapshot retention bounded and prevent publication backlog growth. |
 | Presentation | Worker sampling and colour lookup allocate nothing after publication |
 | Disturbances | Fault-free 10,000-cell decompression and 1,000-cell flooding/phase events recover to sustained 1× within 30 wall-clock seconds |
 
@@ -3500,7 +3500,7 @@ The Terra row is three interleaved pairs of 8-frame replays. Every
 synthetic case changes at least 99.999% of the owned views each frame and closes
 its ledgers (relative mass/energy errors ≤ 6.2e-16/1.7e-15), without faults
 apart from the default-settings 100k case. Extra resident memory peaks at
-326–377 MiB at 100k and 808–882 MiB at 250k, within the 2 GiB bound, but
+326–377 MiB at 100k and 808–882 MiB at 250k, within the former 2 GiB target, but
 resident memory still rose by 42–133 MiB over the measured frames; whether it
 levels off is not yet shown. The adapter's complete view copy takes 0.4 ms
 (100k) to 1.5 ms (250k).
