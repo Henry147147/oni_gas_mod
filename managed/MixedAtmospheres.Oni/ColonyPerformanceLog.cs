@@ -7,6 +7,42 @@ using UnityEngine;
 
 namespace MixedAtmospheres.Oni
 {
+    // Wall-clock distance between Unity updates. Preserve long stalls, even
+    // when Unity clamps its delta time. A full buffer marks a truncated window.
+    internal sealed class RenderIntervals
+    {
+        private readonly long[] ticks;
+        private int count, missed;
+        private long previous;
+        internal RenderIntervals(int capacity) => ticks = new long[capacity];
+        internal void Reset() { previous = 0; count = missed = 0; }
+        internal void Observe(long now)
+        {
+            if (previous != 0 && now > previous)
+            {
+                if (count < ticks.Length) ticks[count++] = now - previous;
+                else ++missed;
+            }
+            previous = now;
+        }
+        internal void Append(StringBuilder line, long frequency)
+        {
+            var c = CultureInfo.InvariantCulture;
+            line.Append(" render_samples ").Append(count.ToString(c))
+                .Append(" render_missed ").Append(missed.ToString(c));
+            if (count != 0 && missed == 0)
+            {
+                Array.Sort(ticks, 0, count);
+                string Milliseconds(long value) => (value * 1000.0 / frequency).ToString("0.00", c);
+                line.Append(" render_p95_ms ").Append(Milliseconds(ticks[count - 1 - count / 20]))
+                    .Append(" render_p99_ms ").Append(Milliseconds(ticks[count - 1 - count / 100]))
+                    .Append(" render_max_ms ").Append(Milliseconds(ticks[count - 1]));
+            }
+            // The next frame starts at this window's last observation.
+            count = missed = 0;
+        }
+    }
+
     // Diagnostics, not a pacing input. Clock deltas retain physical progress
     // when Unity misses completions. The native owner timer excludes projection;
     // submit-to-publication measures the asynchronous handoff through its final
@@ -29,6 +65,7 @@ namespace MixedAtmospheres.Oni
             publication = new List<double>(WindowFrames);
         private static readonly double[] stages = new double[6];
         private static readonly ColonyPerformanceClock clock = new ColonyPerformanceClock(Stopwatch.Frequency);
+        private static readonly RenderIntervals render = new RenderIntervals(16384);
         private static ColonyPerformanceClock.Mark window;
         private static ulong lastSampled, latencySession;
         private static long lastCompletion, unityFrames, runUnityFrames, heldAtStart, lastHeld, unmatchedPublications;
@@ -39,7 +76,7 @@ namespace MixedAtmospheres.Oni
         internal static void Reset()
         {
             owner.Clear(); interval.Clear(); publication.Clear(); Array.Clear(stages, 0, stages.Length);
-            clock.Reset(); started = false; window = default;
+            clock.Reset(); render.Reset(); started = false; window = default;
             lastSampled = latencySession = 0;
             lastCompletion = unityFrames = runUnityFrames = heldAtStart = lastHeld = unmatchedPublications = 0;
             droppedPublicationSamples = runDroppedPublicationSamples = 0;
@@ -53,6 +90,7 @@ namespace MixedAtmospheres.Oni
             try
             {
                 if (!ObserveClock(ColonyOwner.Status)) return;
+                render.Observe(clock.Current.WallTicks);
                 ++unityFrames; ++runUnityFrames;
                 slowestUnityFrame = Math.Max(slowestUnityFrame, unscaledSeconds);
                 runSlowestUnityFrame = Math.Max(runSlowestUnityFrame, unscaledSeconds);
@@ -77,6 +115,7 @@ namespace MixedAtmospheres.Oni
                 if (reason != ColonyPerformanceClock.ResetReason.Initial || latencySession != status.Session)
                 { publication.Clear(); unmatchedPublications = droppedPublicationSamples = runDroppedPublicationSamples = 0; latencySession = status.Session; }
                 lastCompletion = unityFrames = runUnityFrames = 0;
+                render.Reset();
                 slowestUnityFrame = runSlowestUnityFrame = lastCapacityEstimate = 0;
                 heldAtStart = lastHeld = ColonyPacing.HeldTicks;
                 started = clock.Ready;
@@ -187,6 +226,7 @@ namespace MixedAtmospheres.Oni
             line.Append(" held ").Append((lastHeld - heldAtStart).ToString(c));
             line.Append(" samples ").Append(owner.Count.ToString(c));
             line.Append(" owner_frames ").Append(measured.Frames.ToString(c));
+            render.Append(line, Stopwatch.Frequency);
             WindowExtras?.Invoke(line);
             Timing(line);
             UnityEngine.Debug.Log(line.ToString());

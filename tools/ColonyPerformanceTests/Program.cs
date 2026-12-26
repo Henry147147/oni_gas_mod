@@ -12,6 +12,26 @@ Clock Start(ulong frame = 0, double owner = 0, double game = 0)
     return result;
 }
 
+// Descending intervals check sorting, nearest ranks and the window seam.
+var render = new RenderIntervals(100);
+long stamp = 1;
+render.Observe(stamp);
+for (int ms = 100; ms > 0; --ms) render.Observe(stamp += ms);
+string ReadFrames()
+{
+    var line = new System.Text.StringBuilder();
+    render.Append(line, 1000);
+    return line.ToString();
+}
+Check(ReadFrames() == " render_samples 100 render_missed 0 render_p95_ms 95.00 render_p99_ms 99.00 render_max_ms 100.00", "render ranks");
+render.Observe(stamp += 1200);
+Check(ReadFrames().Contains("render_p99_ms 1200.00"), "long hitch across windows");
+for (var i = 0; i < 101; ++i) render.Observe(++stamp);
+Check(ReadFrames() == " render_samples 100 render_missed 1", "truncated ranks were reported");
+render.Reset();
+render.Observe(++stamp);
+Check(ReadFrames() == " render_samples 0 render_missed 0", "reset reused an old interval");
+
 // Missing completion samples still account for every physical/game second.
 var clock = Start();
 var first = clock.Current;
