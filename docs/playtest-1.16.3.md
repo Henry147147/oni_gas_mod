@@ -1,7 +1,12 @@
 # Mixed Atmospheres 1.16.3
 
-This is a release candidate for Linux and Windows x64. Existing Mixed
-Atmospheres saves use the same checkpoint format (32). Keep the same
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842047795)
+has served `eee8367` since 2026-12-26 12:34 UTC. The uploader and a
+second public download verified every file against the tested folder.
+See [Workshop verification](#workshop-verification) for the release results.
+
+Existing Mixed Atmospheres saves use the same checkpoint format (32).
+Keep the same
 gameplay packs enabled and back up your saves before updating.
 
 ## Player reports
@@ -145,8 +150,8 @@ matched all 12 colony references. On the November 17 storm replay
 simulation p95 still reached 380 ms.
 
 The private evidence is in `artifacts/v1.16.3/` and
-`artifacts/acceptance/f4a1830/runs/patch-v1/`. The staged manual ZIP
-is in `/mnt/data/share/oni/releases/1.16.3/`. Its SHA-256 is
+`artifacts/acceptance/f4a1830/runs/patch-v1/`. The earlier manual ZIP
+is archived in `/mnt/data/share/oni/playtest/1.16.3-f4a1830/`. Its SHA-256 is
 `ab05b0280540df205f339e00e264775605a3b68bc203296ebb97fb2f2ca7cc2d`.
 
 ### In-game checks
@@ -175,17 +180,17 @@ Linux build and passed all three requested steps. Their union covers
 12 distinct steps on the same revision. Each summary reports
 `tier_passed=false` because it covers only its selected platforms.
 Neither run had a failed or skipped step. The full release tier and
-long gates were not run.
+long gates ran later on the final revision.
 
 The Workshop dry run verified the staged folder and prepared the
-upload file. No upload took place. The Workshop still serves 1.16.2.
+upload file. This preliminary package stayed private.
 
 ## Private gas display follow-up
 
 The [UI tab](settings.md#finding-the-settings) and all three layouts are
 in the separate private build at `1bbc1aa`. The ZIPs, checksums and cropped
 game screenshots are under `playtest/1.16.3-1bbc1aa` on the private share.
-The staged Workshop package at `f4a1830` is unchanged.
+The final release includes this UI.
 
 - Linux ONI 766861 passed all four tile-hover checks, including the exact
   threshold, just below the threshold and 125% UI scale. Chlorine remained
@@ -202,6 +207,83 @@ The staged Workshop package at `f4a1830` is unchanged.
 - All 12 API comparisons matched. The oldest assemblies still emitted
   framework reference warnings. The two packages matched all 63 manifest
   hashes and retained the staged native libraries. The Windows installer
-  passed in a disposable PowerShell profile on Linux. This follow-up has
-  not had a Windows game UI playthrough or a separate full-colony run.
+  passed in a disposable PowerShell profile on Linux. Windows gameplay and full-colony tests followed on the final package.
   Evidence is in `artifacts/gas-ui/1bbc1aa` and `artifacts/gas-ui/hover3`.
+
+## Workshop verification
+
+The Linux and Windows x64 release at `eee8367` includes all three gas
+layouts with C selected by default. The UI tab controls the list length
+and trace percentage. The manual ZIP is in
+`/mnt/data/share/oni/releases/1.16.3/` and has SHA-256
+`db740f7e751c80af5991e67bddb642e85769e7aef9473da53896de2c2f7cfff6`.
+
+All twelve managed dependency checks matched across the six supported
+builds. Linux production and the Ubuntu 22.04 compatibility build each
+passed 96 native tests. Windows passed 97 under Wine. Both current-build
+hook suites passed 28 checks. The Python suite passed 674 with four skips.
+The long M2 and M3 grids, full M5 and both Riemann runs passed. M5's
+finest grid measured 0.0091167 error and 2.87e-17 mass drift.
+
+The release tier ran every step with no skips. The original result is
+**187/188**, with `tier_passed=false` because of the Linux reservoir check
+below. Linux passed 81/82 steps, Windows under Proton 20/20 and Moono
+86/86. Across 347 scenarios, 1,885 of 1,886 assertions passed. Both
+30,000-frame runs kept three duplicants alive, recorded 200 full timing
+windows and ten autosaves each, and skipped no relaxations.
+
+The shipping Windows package also passed 67 pump and filter checks with
+all five packs, eight other mods and two saves. The storm save passed
+the Windows menu reload at the meteor edge. The Workshop upload record is
+`artifacts/workshop/20261226T123431Z-1.16.3/record.json`.
+
+### Reservoir reader investigation
+
+The combined Linux batch `linux-x27` passed 25 of 26 checks on its first
+run. Two of three repeats passed all 26. In each failure the 4 kg reservoir
+held three species and zero germs by the first inspection. The UI matched
+that inventory on all 100 reads. The previous Workshop package at
+`e510f5d` failed the same check on all three attempts. An additional
+Windows/Proton run reproduced it, while the isolated Linux reader passed 5/5.
+
+A diagnostic build recorded all three germ populations at admission
+(0.25, 1e-240 and 0.125). The preceding retirement test had enabled
+storage biology. Between render frames 25465 and 25471 a biology update
+advanced the tick from 36 to 37. The exact death journal accounted for
+each population. Both audits closed. Returning the fixture to its prior
+mode after draining the store produced 26/26 twice, including a build with
+only the cleanup change. The next biology test ran 32 callbacks. These
+diagnostics are separate from the 1.16.3 package. The original failed
+result, inputs and assertions are unchanged. Evidence is in
+`artifacts/v1.16.3/eee8367/x27-evidence.csv` and
+`artifacts/v1.16.4/x27/`.
+
+### Colony performance
+
+The four in-game runs used the shipping package on build 766861, requested
+3× and retained the saves' two flow parts. Current new games use one.
+The table excludes the first 150 frames and incomplete windows. Simulation
+times are means of the full windows' tick means and p95s. Frame time is
+Unity's mean real time per rendered frame. The November 22 run used CPUs
+0–11 with the machine reserved. The other games used the whole machine.
+
+| Colony | Player | Frames | Warm windows | Game speed | Tick mean / p95, ms | Frame, ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| November 22 | Linux | 300 | 1 | 1.314× | 119.6 / 190.7 | 20.58 |
+| Industrial v4 | Linux | 2,100 | 13 | 2.959× | 32.68 / 36.09 | 18.01 |
+| Spaced Out v3 | Windows/Proton | 900 | 5 | 2.511× | 59.48 / 91.04 | 16.55 |
+| November 17 storm | Windows/Proton | 455 | 2 | 1.111× | 155.5 / 321.4 | 8.32 |
+
+All four owners stayed healthy with no skipped relaxations. None sustained
+3×. The game-free check covered 16 cases and matched all 12 fixed outcomes.
+Five cases had a p95 estimate below 1×. The kernel differed from the
+historical baseline, so the fixed-run timing comparison lacks a matched host.
+The separate always-active profile 9 stress benchmark measured 257.44 ms per
+frame on 100,209 cells and 5,147.48 ms on 250,566 cells. Pressure alone
+averaged 3,979.49 ms on the larger case. Peak additional memory there was
+2.276 GiB. Memory is a measurement, with no 2 GiB performance target.
+The three disturbances recovered after 8.36, 6.99 and 36.49 seconds.
+These stress timings miss the historical speed goals.
+
+Private runs are under `artifacts/v1.16.3/eee8367/` and
+`artifacts/acceptance/eee8367/runs/release-v2/`.

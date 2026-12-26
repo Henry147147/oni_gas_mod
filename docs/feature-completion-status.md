@@ -1,12 +1,8 @@
 # Feature completion work
 
-**[Private gas display build](playtest-1.16.3.md#private-gas-display-follow-up).** The UI tab adds three
-mixed-tile layouts, a gas count limit and a trace threshold in percent.
-Color key is the default. This follow-up is separate from the staged candidate below.
+**[1.16.3 is live](playtest-1.16.3.md#workshop-verification).** Steam serves `eee8367` with the pool evacuation, pump, filter and duplicate menu fixes. The new UI tab includes all three tile readouts, the list limit and the trace threshold. Both ten-cycle tests passed. The original suite had one failure in 188 steps. The [diagnosis](playtest-1.16.3.md#reservoir-reader-investigation) traced it to a biology tick between two test scenarios.
 
-**[1.16.3 staged for review](playtest-1.16.3.md).** Candidate `f4a1830` fixes pool evacuation, full pump and filter outlets, reservoir traces and a duplicate menu button. It enlarges mixed-tile element names and identifies incomplete native installs. In the reserved full-colony game comparison, mean simulation time fell from 110.7 to 106.1 ms. Average FPS did not improve. All 12 patch steps passed across Linux, Windows and Moono in two runs. The Workshop dry run passed. Publication awaits version-specific approval.
-
-**[1.16.2 is live](playtest-1.16.2.md).** Steam's public download matched the tested release at `e510f5d`. This version adds Frosty, Bionic, Prehistoric and Aquatic with or without Spaced Out!. Linux loaded a 1.15.4 colony twice and saved it. The Windows game under Proton passed 39 checks with all five packs and eight companion mods. Under Proton, load Mixed Atmospheres before Rephysicalized.
+**[1.16.2 Workshop release](playtest-1.16.2.md).** Steam's public download matched the tested release at `e510f5d`. This version adds Frosty, Bionic, Prehistoric and Aquatic with or without Spaced Out!. Linux loaded a 1.15.4 colony twice and saved it. The Windows game under Proton passed 39 checks with all five packs and eight companion mods. Under Proton, load Mixed Atmospheres before Rephysicalized.
 
 **[Crash and companion mod checks](pre-1.16.2-review.md#paused-heat-and-companion-mods).** Paused cleanup now leaves rejected heat queued for a later tick. Late Rephysicalized deliveries return to their original cell. The original release run passed 185 of 188 steps. All three missed Moono batches passed separately. Host memory errors make these results provisional.
 
