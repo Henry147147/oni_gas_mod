@@ -13,6 +13,7 @@ namespace MixedAtmospheres.Oni
     internal static partial class ColonyOwnedStorage
     {
         private static bool storageBiologyEnabled;
+        internal static bool StorageBiologyEnabled => storageBiologyEnabled;
         internal static void ResetBiology(){storageBiologyEnabled=false;StoredBiologyTicks=0;}
         internal static void StartBiologyControl()
         {

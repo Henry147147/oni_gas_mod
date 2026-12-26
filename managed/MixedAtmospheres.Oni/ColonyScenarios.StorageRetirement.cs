@@ -11,6 +11,7 @@ namespace MixedAtmospheres.Oni
         private static GameObject? retirementReservoir;
         private static int retirementPhase,retirementReadyAt;
         private static long retirementBaseline;
+        private static bool retirementStartedBiology;
         // Separate lifecycle regression: 6 kg water + 2 kg polluted water at
         // 350 K, one million germs, 22 owner frames in 300 K oxygen, then full
         // withdrawal and eight further positive frames for actual item cleanup.
@@ -36,7 +37,9 @@ namespace MixedAtmospheres.Oni
                     if(frame>=30){Record("storage retirement topology became ready",false,"no native ports within readiness bound");Finish();}
                     return;
                 }
-                ColonyPipeRuntime.Start();ColonyOwnedStorage.StartControl();ColonyOwnedStorage.StartBiologyControl();
+                ColonyPipeRuntime.Start();ColonyOwnedStorage.StartControl();
+                retirementStartedBiology=!ColonyOwnedStorage.StorageBiologyEnabled;
+                ColonyOwnedStorage.StartBiologyControl();
                 retirementBaseline=ColonyOwnedStorage.NativeRetirements;retirementReadyAt=frame;retirementPhase=1;
                 ColonyConduits.SupplyControlInventory(flow,InputCell(retirementReservoir!),Liquid(6,2,350,1000000));
                 ColonyMachinePorts.Consume(retirementReservoir!.GetComponent<ConduitConsumer>(),1,flow);
@@ -67,6 +70,11 @@ namespace MixedAtmospheres.Oni
                     ColonyOwnedStorage.RetiringProjections(storage)==0&&ColonyOwnedStorage.RegisteredProjections(storage)==0&&!storage.items.Any(item=>item!=null),
                     $"retired {ColonyOwnedStorage.NativeRetirements-retirementBaseline}, pending {ColonyOwnedStorage.RetiringProjections(storage)}, items {storage.items.Count}");
                 Record("storage and pipe accounts remain closed after cleanup",ColonyOwnedStorage.Audit(storage)&&ColonyConduits.Audit(out _),ColonyMachinePorts.Report);
+                // Restore the fixture's prior mode. Otherwise the following
+                // reader can lose its tiny cultures to a live disease tick
+                // between admission and the next rendered frame.
+                if(retirementStartedBiology&&!ColonyPipeRuntime.NativeScheduleControl&&ColonyOwnedStorage.Inventory(storage).Count==0)
+                    ColonyOwnedStorage.ResetBiology();
                 Finish();
             }
         }
