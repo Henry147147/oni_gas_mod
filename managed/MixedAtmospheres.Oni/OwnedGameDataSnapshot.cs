@@ -598,6 +598,20 @@ namespace MixedAtmospheres.Oni
             Commit(completed);
             return completed;
         }
+        // The native allocation must remain readable and this publisher
+        // exclusively owned until the caller joins or drains the task.
+        // Only the spare is written. The handed-over snapshot stays live.
+        internal Task<OwnedGameDataSnapshot> BeginAsync(IntPtr source, int width, int height) =>
+            Task.Run(() => Begin((Sim.GameDataUpdate*)source, width, height));
+
+        // An earlier error prevented the normal handover. Wait for all reads
+        // before returning the source and preserve that first exception.
+        internal void DrainFailedPublication(Task<OwnedGameDataSnapshot> pending)
+        {
+            try { pending.Wait(); } catch (AggregateException) { return; }
+            Abandon(pending.Result);
+        }
+
         // A copy of source the caller completes before Commit or Abandon.
         internal OwnedGameDataSnapshot Begin(Sim.GameDataUpdate* source, int width, int height,
             Action<OwnedSnapshotOverlay>? overlay = null, bool allowMissingTextures = false)

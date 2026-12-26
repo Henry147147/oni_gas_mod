@@ -119,7 +119,22 @@ static class PipeAmountStorageTests
             {
                 case 0:{var v=Scalar(random);Add(Both(()=>new PipeAmount(v),()=>new LegacyPipeAmount(v),"scalar"));break;}
                 case 1:Add(Both(()=>a.Plus(c),()=>b.Plus(d),"plus"));break;
-                case 2:Add(Both(()=>a.Minus(c),()=>b.Minus(d),"minus"));break;
+                case 2:
+                {
+                    var result=Both(()=>a.Minus(c),()=>b.Minus(d),"minus");
+                    if(result.HasValue)
+                        Check(BitConverter.DoubleToInt64Bits(a.DifferenceValue(c))==BitConverter.DoubleToInt64Bits(result.Value.Item2.Value),
+                            "rounded difference differs from normalized subtraction");
+                    else
+                    {
+                        Exception? expected=null,actual=null;
+                        try{a.Minus(c);}catch(Exception error){expected=error;}
+                        try{a.DifferenceValue(c);}catch(Exception error){actual=error;}
+                        Check(actual!=null&&expected?.GetType()==actual.GetType()&&expected.Message==actual.Message,
+                            "rounded difference changed an overflow failure");
+                    }
+                    Add(result);break;
+                }
                 case 3:Add(Both(()=>a.Negated(),()=>b.Negated(),"negated"));break;
                 case 4:{var f=Factor(random);Add(Both(()=>a.Times(f),()=>b.Times(f),"times"));break;}
                 case 5:

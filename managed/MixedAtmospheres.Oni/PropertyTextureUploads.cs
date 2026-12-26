@@ -48,7 +48,7 @@ namespace MixedAtmospheres.Oni
 
         // The five copies and the one upload after them, or nothing at all
         // if the method no longer has exactly that shape.
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original, ILGenerator generator)
         {
             var list = instructions.ToList();
             var loads = list.Count(i => i.Calls(LoadRaw)); var applies = list.Count(i => i.Calls(ApplyTexture));
@@ -61,6 +61,35 @@ namespace MixedAtmospheres.Oni
             {
                 if (instruction.Calls(LoadRaw)) { instruction.opcode = OpCodes.Call; instruction.operand = AccessTools.Method(typeof(PropertyTextureUploads), nameof(Load)); }
                 else if (instruction.Calls(ApplyTexture)) { instruction.opcode = OpCodes.Call; instruction.operand = AccessTools.Method(typeof(PropertyTextureUploads), nameof(Apply)); }
+            }
+            // A non-external gas record only locks a texture page, dispatches
+            // its workers and unlocks the page. If its output is reused, all
+            // three steps are redundant. The existing callback and unlock
+            // hooks remain the fallback for an unfamiliar record layout.
+            var first = original.GetParameters().FirstOrDefault()?.ParameterType;
+            var record = first?.IsByRef == true ? first.GetElementType() : null;
+            var property = record?.GetField("simProperty", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            var external = record?.GetField("updatedExternally", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if (record?.IsValueType == true && property?.FieldType == typeof(PropertyTextures.Property) &&
+                external?.FieldType == typeof(bool) && original is MethodInfo method && !method.IsStatic &&
+                method.ReturnType == typeof(void) && list[0].blocks.Count == 0 &&
+                // Harmony references Unity's mscorlib Label; access it through IList.
+                AccessTools.Field(typeof(CodeInstruction), "labels")?.GetValue(list[0]) is System.Collections.IList labels)
+            {
+                var run = generator.DefineLabel();
+                labels.Add(run);
+                list.InsertRange(0, new[]
+                {
+                    new CodeInstruction(OpCodes.Ldarg_1),
+                    new CodeInstruction(OpCodes.Ldfld, external),
+                    new CodeInstruction(OpCodes.Brtrue, run),
+                    new CodeInstruction(OpCodes.Ldarg_0),
+                    new CodeInstruction(OpCodes.Ldarg_1),
+                    new CodeInstruction(OpCodes.Ldfld, property),
+                    CodeInstruction.Call(typeof(MixtureWorldRendering), nameof(MixtureWorldRendering.SkipGasDispatch)),
+                    new CodeInstruction(OpCodes.Brfalse, run),
+                    new CodeInstruction(OpCodes.Ret),
+                });
             }
             Installed = true;
             return list;

@@ -85,6 +85,37 @@ internal static unsafe class Program
                 Check(copy.Pointer->mass != source.Pointer->mass);
             }
         });
+        Test("an overlapping copy joins or drains before returning its source", () =>
+        {
+            const int width = 431, height = 191;
+            using var source = new NativeFixture(width * height);
+            using var publisher = new OwnedSnapshotPublisher(reuseBuffers: true);
+            var address = (IntPtr)source.Pointer;
+            publisher.Publish(source.Pointer, width, height);
+            var current = publisher.Publish(source.Pointer, width, height);
+            var handed = (IntPtr)current.Pointer;
+            var mass = current.Pointer->mass[1];
+            source.Overwrite();
+            var worker = publisher.BeginAsync(address, width, height);
+            Check((IntPtr)publisher.CurrentPointer == handed && current.Pointer->mass[1] == mass);
+            var prepared = worker.GetAwaiter().GetResult();
+            prepared.AssertEquivalentTo(source.Pointer);
+            Check(publisher.HasCandidate && publisher.CurrentPointer == current.Pointer);
+            publisher.Commit(prepared);
+
+            // A failure on the main thread must not leave a writer or a
+            // candidate behind, even when the worker also fails.
+            var count = source.Pointer->numRadiationConsumedCallbacks;
+            source.Pointer->numRadiationConsumedCallbacks = -1;
+            var malformed = publisher.BeginAsync(address, width, height);
+            publisher.DrainFailedPublication(malformed);
+            Check(malformed.IsFaulted && malformed.Exception!.InnerException is InvalidDataException);
+            Check(!publisher.HasCandidate && publisher.HasSpare);
+            source.Pointer->numRadiationConsumedCallbacks = count;
+            publisher.DrainFailedPublication(publisher.BeginAsync(address, width, height));
+            Check(!publisher.HasCandidate && !publisher.HasSpare && publisher.CurrentPointer == prepared.Pointer);
+            publisher.Publish(source.Pointer, width, height).AssertEquivalentTo(source.Pointer);
+        });
         Test("world passive observations retain all IDs, tiny values and exact publication labels", () =>
         {
             Check(Marshal.SizeOf<WorldPassiveStamp>()==32 && Marshal.SizeOf<WorldPassiveRow>()==24 &&

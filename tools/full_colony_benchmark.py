@@ -29,6 +29,8 @@ VALIDATION = Path("home/.config/unity3d/Klei/Oxygen Not Included/mods/Dev/MixedA
 WINDOW = re.compile(r"perf frames (\d+)-(\d+) session \d+ partial (\d): owner_ms mean ([\d.]+) p95 ([\d.]+) max ([\d.]+) "
                     r"stages_ms .*? interval_ms mean ([\d.]+) p95 ([\d.]+) max ([\d.]+) .*? owner_seconds ([\d.]+) game_seconds ([\d.]+) "
                     r"wall_seconds ([\d.]+) owner_per_real ([\d.]+) game_per_real ([\d.]+)")
+RENDER = re.compile(r"render_samples (\d+) render_missed (\d+)"
+                    r"(?: render_p95_ms ([\d.]+) render_p99_ms ([\d.]+) render_max_ms ([\d.]+))?")
 RUN = re.compile(r"perf run session \d+ frames (\d+)-(\d+) reason (\w+) owner_seconds ([\d.]+) game_seconds ([\d.]+) "
                  r"wall_seconds ([\d.]+) owner_per_real ([\d.]+) game_per_real ([\d.]+)")
 CYCLE_FRAMES = 3000
@@ -70,6 +72,15 @@ def windows(log: str) -> list[dict]:
         rows.append({"frames": [int(first), int(last)], "partial": partial == "1", "owner_ms": {"mean": float(om), "p95": float(op), "max": float(ox)},
                      "interval_ms": {"mean": float(im), "p95": float(ip), "max": float(ixx)}, "game_seconds": float(game_s),
                      "wall_seconds": float(wall_s), "game_per_wall_second": float(game_rate), "owner_per_wall_second": float(owner_rate)})
+        # Older builds have no render distribution. Never take another
+        # window's values or publish percentiles from a truncated sample.
+        end = log.find("\n", m.end())
+        render = RENDER.search(log, m.end(), len(log) if end < 0 else end)
+        if render:
+            n, missed, p95, p99, maximum = render.groups()
+            rows[-1].update(render_samples=int(n), render_missed=int(missed))
+            if int(n) and not int(missed) and maximum is not None:
+                rows[-1]["render_ms"] = {"p95": float(p95), "p99": float(p99), "max": float(maximum)}
     return rows
 
 

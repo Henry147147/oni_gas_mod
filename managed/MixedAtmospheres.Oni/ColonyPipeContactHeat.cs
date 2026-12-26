@@ -191,8 +191,8 @@ namespace MixedAtmospheres.Oni
                         PipeContactWork.BodyMessageKilojoules(row.Result.NativeHeatToBody,input.FluidTemperature,
                             row.Result.CarrierTemperature,input.FluidCapacity)==0)continue;
                     var work=PipeContactWork.IntoFluid(input.BodyCapacity,input.BodyTemperature,row.Result.BodyTemperature).Negated();
-                    var limit=row.Inventory.HeatToBody(input.BodyTemperature,ColonyConduits.MaterialLookup).Plus(row.EarlierHeat());
-                    if(PipeContactWork.CanTransfer(work,limit))continue;
+                    if(row.Inventory.AllowsContact(input.BodyTemperature,ColonyConduits.MaterialLookup,
+                        row.EarlierHeat(),work,out var limit))continue;
                     var carrier=ElementLoader.FindElementByHash(row.Before.element);
                     var mass=Math.Min(row.Before.mass,PipeContactWork.ThermalMass(limit,input.FluidTemperature,
                         input.BodyTemperature,carrier.specificHeatCapacity));

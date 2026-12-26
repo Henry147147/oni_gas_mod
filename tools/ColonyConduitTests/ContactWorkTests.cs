@@ -23,8 +23,60 @@ static class ContactWorkTests
         stream.Position=0;using var reader=new BinaryReader(stream);var count=reader.ReadInt32();var exact=BigInteger.Zero;
         for(var i=0;i<count;++i)exact+=DoubleUnits(reader.ReadDouble());return exact;
     }
+    // Regular heat exchange with a large reference offset and a small
+    // residual from an earlier contact. Benchmark the same immutable rows
+    // on both paths, interleaving samples in reverse order on odd rounds.
+    private static void BenchmarkLimits()
+    {
+        const int count=1024, repeats=50;
+        var gas=new PipeMaterial(1,1420,2e6);
+        Func<int,PipeMaterial> material=_=>gas;
+        var rows=new (PipeInventory Parcel,PipeAmount Offset,PipeAmount Work)[count];
+        var random=new Random(1938);
+        PipeInventory.RememberTemperatures(material);
+        try
+        {
+            for(var i=0;i<count;++i)
+            {
+                var parcel=PipeInventory.Single(gas,.1+random.NextDouble(),290+20*random.NextDouble())
+                    .WithHeat(random.NextDouble()).WithHeat(1e-23);
+                parcel.Temperature(material);
+                rows[i]=(parcel,parcel.Total.Times(gas.EnergyOffset),new PipeAmount(i%2==0?1:-1));
+            }
+            double Measure(int mode)
+            {
+                double sum=0;
+                for(var j=0;j<repeats;++j)foreach(var row in rows)
+                {
+                    switch(mode)
+                    {
+                        case 0:sum+=row.Parcel.Energy.Minus(row.Offset).Value;break;
+                        case 1:sum+=row.Parcel.Energy.DifferenceValue(row.Offset);break;
+                        case 2:if(PipeContactWork.CanTransfer(row.Work,row.Parcel.HeatToBody(300f,material)))++sum;break;
+                        case 3:if(row.Parcel.AllowsContact(300f,material,default,row.Work,out _))++sum;break;
+                    }
+                }
+                return sum;
+            }
+            var reference=new[]{Measure(0),Measure(2)};
+            var timings=new[]{new double[9],new double[9],new double[9],new double[9]};
+            for(var round=-2;round<9;++round)for(var i=0;i<4;++i)
+            {
+                var mode=(round&1)==0?i:3-i;
+                var start=System.Diagnostics.Stopwatch.GetTimestamp();
+                var sum=Measure(mode);
+                var elapsed=System.Diagnostics.Stopwatch.GetElapsedTime(start);
+                Check(sum==reference[mode/2],"unequal heat benchmark results");
+                if(round>=0)timings[mode][round]=elapsed.TotalNanoseconds/(count*repeats);
+            }
+            foreach(var sample in timings)Array.Sort(sample);
+            Console.WriteLine($"Temperature numerator {timings[0][4]:F1} -> {timings[1][4]:F1} ns, contact decision {timings[2][4]:F1} -> {timings[3][4]:F1} ns");
+        }
+        finally{PipeInventory.RememberTemperatures(null);}
+    }
     internal static void Benchmark()
     {
+        BenchmarkLimits();
         const int count = 1024, repeats = 100;
         var rows=new (float Capacity,float Before,float After)[count];
         var random=new Random(3864);

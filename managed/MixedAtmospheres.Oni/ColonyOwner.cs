@@ -554,6 +554,18 @@ namespace MixedAtmospheres.Oni
             }
             ColonyReaderPin.Show(status.Session);
             var output = OniNativeColony.Status.Empty;
+            // Both inputs are immutable until we return. Copy the native
+            // planes into the publisher's spare while the main thread reads
+            // the pinned fluid views. Join before invoking game callbacks.
+            var width = Grid.WidthInCells;
+            var height = Grid.HeightInCells;
+            var snapshot = presentationThread && ColonyReaderPin.Pinned && publication.HasSpare &&
+                views.Length >= 65536 && Environment.ProcessorCount >= 8
+                ? publication.BeginAsync(pointer, width, height)
+                : null;
+            System.Threading.Tasks.Task? presenting = null;
+            try
+            {
             var viewsCopied = ColonyViewCache.Copy(ref output, views);
             Lap("views");
             status = output;
@@ -562,9 +574,9 @@ namespace MixedAtmospheres.Oni
             // snapshot, overlay and receipts and is joined where it was called.
             var presentedFrame = status.CompletedFrames;
             // Only for a new frame (the views were written): a data request without one publishes nothing.
-            var presenting = presentationThread && viewsCopied ? System.Threading.Tasks.Task.Run(() => ColonyPresentation.Publish(presentedFrame)) : null;
-            try
-            {
+            if (presentationThread && viewsCopied)
+                presenting = System.Threading.Tasks.Task.Run(() => ColonyPresentation.Publish(presentedFrame));
+            var prepared = snapshot?.GetAwaiter().GetResult();
             var receiptPublicationSession=output.Session;var receiptPublicationFrame=output.CompletedFrames;
             if(worldPassiveControl)ObserveWorldPassives();
             var timedCompletion = false; var matchedCompletion = false; long submittedAt = 0;
@@ -587,7 +599,8 @@ namespace MixedAtmospheres.Oni
                 ColonyNotices.Show("Mixed Atmospheres stopped", "The gas and liquid simulation stopped: " + status.Error +
                     "\n\nGases and liquids, in the world and in pipes, are frozen and this colony cannot be saved. Load your last save to continue.");
             }
-            var copy = publication.Begin(source, Grid.WidthInCells, Grid.HeightInCells);
+            var copy = prepared ?? publication.Begin(source, width, height);
+            snapshot = null;
             Lap("snapshot");
             try
             {
@@ -696,6 +709,7 @@ namespace MixedAtmospheres.Oni
             {
                 // A publication that failed before the join: let the copy finish; its own failures are reported by it.
                 if (presenting != null) try { presenting.Wait(); } catch (AggregateException) { }
+                if (snapshot != null) publication.DrainFailedPublication(snapshot);
             }
         }
 

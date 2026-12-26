@@ -70,6 +70,18 @@ namespace MixedAtmospheres.Oni
             return true;
         }
 
+        // On unchanged frames skip the work queue as well as the callbacks.
+        // This test is inside the same batch as DecideGasReuse. Only the
+        // three buffers checked by that decision can take the shortcut.
+        internal static bool SkipGasDispatch(PropertyTextures owner, PropertyTextures.Property property)
+        {
+            if (!reusingGasTextures || !ReferenceEquals(owner, lastGasUpload.Owner)) return false;
+            for (var i = 0; i < GasProperties.Length; ++i)
+                if (property == GasProperties[i])
+                    return ReferenceEquals(owner.textureBuffers[(int)property], reusedBuffers[i]);
+            return false;
+        }
+
         private static void BeginGasReuse(bool reuse)
         {
             if (reuse) Interlocked.Increment(ref gasReuses);

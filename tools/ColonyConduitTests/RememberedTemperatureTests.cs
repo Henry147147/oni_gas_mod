@@ -29,6 +29,18 @@ static class RememberedTemperatureTests
             {
                 foreach(var inventory in list??inventories)
                 {
+                    void Contact(float body, PipeAmount earlier)
+                    {
+                        var bound=inventory.HeatToBody(body,fresh).Plus(earlier);
+                        var step=new PipeAmount(1e-240);
+                        foreach(var work in new[]{PipeAmount.Zero,bound,bound.Minus(step),bound.Plus(step),bound.Negated(),earlier})
+                        {
+                            var allowed=inventory.AllowsContact(body,registered,earlier,work,out var limit);
+                            Check(allowed==PipeContactWork.CanTransfer(work,bound),stage+": changed contact direction or bound");
+                            if(!allowed)Check(limit.Minus(bound).Sign==0,stage+": changed rejected contact limit");
+                        }
+                    }
+                    Contact(300f,PipeAmount.Zero);
                     double? first=null,second=null,expected=null;
                     try{first=inventory.Temperature(registered);}catch(InvalidOperationException){}
                     try{second=inventory.Temperature(registered);}catch(InvalidOperationException){}
@@ -36,6 +48,8 @@ static class RememberedTemperatureTests
                     Check(first.HasValue==expected.HasValue&&second.HasValue==expected.HasValue,stage+": remembered temperature changed a failure");
                     if(expected.HasValue)Check(BitConverter.DoubleToInt64Bits(first!.Value)==BitConverter.DoubleToInt64Bits(expected.Value)&&
                         BitConverter.DoubleToInt64Bits(second!.Value)==BitConverter.DoubleToInt64Bits(expected.Value),stage+": remembered temperature differs");
+                    Contact(300f,new PipeAmount(0.015625));
+                    Contact(0f,new PipeAmount(-1.5));
                     ++compared;
                 }
             }

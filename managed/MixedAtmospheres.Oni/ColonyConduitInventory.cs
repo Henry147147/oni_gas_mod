@@ -114,6 +114,47 @@ namespace MixedAtmospheres.Oni
             if (scale > 1e-280 && !double.IsInfinity(readout) && Math.Abs(readout - value) > 1e-12 * scale) return readout > value ? 1 : -1;
             return Minus(new PipeAmount(value)).Sign;
         }
+        // A temperature only reads the leading rounded word. Build exactly
+        // the expansion Sum would pass to Canonical, then take the first
+        // result of Peel without extracting or allocating the lower words.
+        internal double DifferenceValue(PipeAmount other)
+        {
+            // Preserve overflow checks in TwoSum's intermediate differences
+            // even when the rounded total itself would fit.
+            if (Math.Abs(Top) > 1e300 || Math.Abs(other.Top) > 1e300) return Minus(other).Value;
+            if (other.count == 0) return Value;
+            if (count == 0) return -other.Value;
+            if (count == 1 && other.count == 1)
+            {
+                var difference = low - other.low;
+                if (double.IsInfinity(difference)) throw new InvalidOperationException("Pipe account overflow.");
+                return difference;
+            }
+            var capacity = count + other.count;
+            Span<double> atoms = capacity <= StackAtoms ? stackalloc double[capacity] : new double[capacity];
+            var length = CopyTo(atoms);
+            for (var i = 0; i < other.count; ++i) length = Grow(atoms, length, -other.At(i));
+            return ValueOf(atoms.Slice(0, length));
+        }
+        // Sign of energy - offsets - equilibrium + earlier - work.
+        // Grow leaves the sign in the last word even when the leading terms
+        // cancel. None of these intermediate amounts are stored or scaled,
+        // so there is no need to canonicalize them or allocate their arrays.
+        internal bool CoversHeat(PipeAmount offsets, PipeAmount equilibrium, PipeAmount earlier, PipeAmount work)
+        {
+            // Use the full operation near overflow, including its original
+            // intermediate checks. False always sends the caller to that path.
+            if (Math.Abs(Top) > 1e300 || Math.Abs(offsets.Top) > 1e300 || Math.Abs(equilibrium.Top) > 1e300 ||
+                Math.Abs(earlier.Top) > 1e300 || Math.Abs(work.Top) > 1e300) return false;
+            var capacity = count + offsets.count + equilibrium.count + earlier.count + work.count;
+            Span<double> atoms = capacity <= StackAtoms ? stackalloc double[capacity] : new double[capacity];
+            var length = CopyTo(atoms);
+            for (var i = 0; i < offsets.count; ++i) length = Grow(atoms, length, -offsets.At(i));
+            for (var i = 0; i < equilibrium.count; ++i) length = Grow(atoms, length, -equilibrium.At(i));
+            for (var i = 0; i < earlier.count; ++i) length = Grow(atoms, length, earlier.At(i));
+            for (var i = 0; i < work.count; ++i) length = Grow(atoms, length, -work.At(i));
+            return length == 0 || Math.Sign(atoms[length - 1]) != -work.Sign;
+        }
         internal PipeAmount Plus(PipeAmount other) => Sum(other, false);
         internal PipeAmount Minus(PipeAmount other) => Sum(other, true);
         // The canonical exact sum (difference when subtracting; negation is
@@ -480,11 +521,31 @@ namespace MixedAtmospheres.Oni
         }
         private double TemperatureOf(PipeAmount capacity, PipeAmount offsets)
         {
-            var temperature = Energy.Minus(offsets).Value / capacity.Value;
+            var temperature = Energy.DifferenceValue(offsets) / capacity.Value;
             if (!(temperature > 0) || double.IsInfinity(temperature))
                 throw new InvalidOperationException($"Invalid pipe temperature {temperature:R} K: energy {Energy.Value:R} J, offsets {offsets.Value:R} J, " +
                     $"capacity {capacity.Value:R} J/K, parts [{string.Join(", ", parts.Select(p => $"{p.Id}:{p.Amount.Value:R}"))}].");
             return temperature;
+        }
+        // For W > 0 the transfer is safe iff limit - W >= 0, and
+        // symmetrically for cooling. Keep the full limit for a rejected
+        // contact and for cold caches. Times still rounds exactly
+        // the same products as HeatToBody.
+        internal bool AllowsContact(float bodyTemperature, Func<int, PipeMaterial> material,
+            PipeAmount earlier, PipeAmount work, out PipeAmount limit)
+        {
+            if (bodyTemperature > 0 && bodyTemperature <= MaximumTemperature &&
+                ReferenceEquals(material, rememberedMaterial) &&
+                System.Threading.Volatile.Read(ref rememberedGeneration) == System.Threading.Volatile.Read(ref thermalGeneration))
+            {
+                if (work.Sign != 0 && Energy.CoversHeat(thermalOffsets, thermalCapacity.Times(bodyTemperature), earlier, work))
+                {
+                    limit = default;
+                    return true;
+                }
+            }
+            limit = HeatToBody(bodyTemperature, material).Plus(earlier);
+            return PipeContactWork.CanTransfer(work, limit);
         }
         // Signed heat the mixture can give a body before reaching its
         // temperature. Include every constituent and leave its energy offset.

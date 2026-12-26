@@ -26,6 +26,18 @@ class FullColonyBenchmarkTests(unittest.TestCase):
         self.assertEqual(rows[0]["interval_ms"]["mean"], 78.0)
         self.assertAlmostEqual(rows[0]["game_per_wall_second"], 2.597)
 
+    def test_unity_frame_times_are_optional_and_local_to_the_window(self):
+        timings = " render_p95_ms 44.03 render_p99_ms 58.07 render_max_ms 401.72"
+        old, full, truncated, empty = tool.windows("\n".join((
+            WINDOW, WINDOW + " render_samples 412 render_missed 0" + timings,
+            WINDOW + " render_samples 16384 render_missed 2", WINDOW + " render_samples 0 render_missed 0")))
+        self.assertNotIn("render_samples", old)
+        self.assertEqual(full["render_samples"], 412)
+        self.assertEqual(full["render_ms"], {"p95": 44.03, "p99": 58.07, "max": 401.72})
+        self.assertEqual(truncated["render_missed"], 2)
+        self.assertNotIn("render_ms", truncated)
+        self.assertNotIn("render_ms", empty)
+
     def test_summary_and_publish_write_the_metadata_beside_the_save(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder); run = root / "run"; validation = run / tool.VALIDATION
