@@ -1,5 +1,7 @@
 # Feature completion work
 
+**[Private 1.16.4 performance checks](playtest-1.16.4.md).** The final package at `b19c82f` passed 10/10 patch steps. In 128 paired colony replays, mean simulation time fell 8.61% and p95 fell 7.70%. Three live saves advanced faster and took longer to render each frame. The storm still fell short of 1× on normal speed. Steam remains on 1.16.3.
+
 **[1.16.3 is live](playtest-1.16.3.md#workshop-verification).** Steam serves `eee8367` with the pool evacuation, pump, filter and duplicate menu fixes. The new UI tab includes all three tile readouts, the list limit and the trace threshold. Both ten-cycle tests passed. The original suite had one failure in 188 steps. The [diagnosis](playtest-1.16.3.md#reservoir-reader-investigation) traced it to a biology tick between two test scenarios.
 
 **[1.16.2 Workshop release](playtest-1.16.2.md).** Steam's public download matched the tested release at `e510f5d`. This version adds Frosty, Bionic, Prehistoric and Aquatic with or without Spaced Out!. Linux loaded a 1.15.4 colony twice and saved it. The Windows game under Proton passed 39 checks with all five packs and eight companion mods. Under Proton, load Mixed Atmospheres before Rephysicalized.
