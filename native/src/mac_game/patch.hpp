@@ -760,24 +760,36 @@ public:
           mark(3, 1);
           mark(4, -1);
         }
-        std::array<std::size_t, 5> pos{};
+        // Each donor is sorted. Cache its next species and advance
+        // only matching donors, still in the original contribution order.
+        constexpr auto end_key = std::numeric_limits<std::uint32_t>::max();
+        struct Cursor { const Inventory::value_type *at, *end; };
+        std::array<Cursor, 5> cursors{};
+        std::array<std::uint32_t, 5> heads;
+        for (unsigned a = 0; a < 5; ++a) {
+          heads[a] = end_key;
+          if (!c[a].fraction) continue;
+          const auto &source_cells = cells[c[a].cell];
+          if (source_cells.empty()) continue;
+          cursors[a] = {source_cells.data(), source_cells.data() + source_cells.size()};
+          heads[a] = source_cells.front().first;
+        }
         for (;;) {
-          auto key = std::numeric_limits<std::uint32_t>::max();
-          for (unsigned a = 0; a < 5; ++a)
-            if (c[a].fraction && pos[a] < cells[c[a].cell].size())
-              key = std::min(key, cells[c[a].cell][pos[a]].first);
-          if (key == std::numeric_limits<std::uint32_t>::max())
+          const auto key = *std::min_element(heads.begin(), heads.end());
+          if (key == end_key)
             break;
           double value = 0;
           for (unsigned a = 0; a < 5; ++a)
-            if (c[a].fraction && pos[a] < cells[c[a].cell].size() &&
-                cells[c[a].cell][pos[a]].first == key) {
+            if (heads[a] == key) {
               const double fraction =
                   split[a] ? split[a]->fraction(
                                  phase_group(*layered_species, key),
                                  direction[a])
                            : c[a].fraction;
-              value += fraction * cells[c[a].cell][pos[a]++].second;
+              auto &cursor = cursors[a];
+              value += fraction * cursor.at->second;
+              ++cursor.at;
+              heads[a] = cursor.at == cursor.end ? end_key : cursor.at->first;
             }
           if (!(value > 0)) {
             // A layered donor can send all of one phase through a face.

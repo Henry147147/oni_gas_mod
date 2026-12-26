@@ -202,6 +202,7 @@ PressureMultigrid::PressureMultigrid(std::shared_ptr<const PressureMultigridTopo
         auto& value = values_[l]; const auto& level = topology_->levels()[l];
         for (auto* field : {&value.compliance, &value.diagonal, &value.relaxation, &value.rhs, &value.correction, &value.scratch}) field->resize(level.coordinates.size());
         value.conductance.resize(level.edges.size());
+        if (l + 1 < values_.size()) value.stencil.resize(level.adjacent.size());
     }
     const auto n = topology_->levels().back().coordinates.size();
     if (!topology_->levels().back().edges.empty()) cholesky_.resize(n * n);
@@ -218,6 +219,7 @@ std::size_t PressureMultigridTopology::storage_bytes() const noexcept {
 }
 std::size_t PressureMultigrid::storage_bytes() const noexcept {
     std::size_t bytes = values_.capacity() * sizeof(MultigridValues) + cholesky_.capacity() * sizeof(double);
+    for (const auto& v : values_) bytes += v.stencil.capacity() * sizeof(MultigridTerm);
     for (const auto& v : values_) for (const auto* f : {&v.compliance, &v.conductance, &v.diagonal, &v.relaxation, &v.rhs, &v.correction, &v.scratch})
         bytes += f->capacity() * sizeof(double);
     return bytes;
@@ -244,6 +246,12 @@ bool PressureMultigrid::prepare(std::span<const double> compliance, std::span<co
             value.relaxation[i] = 1 / value.diagonal[i];
         }
         if (l + 1 == levels.size()) break;
+        // Each V-cycle uses these weights four times per row. Resolve
+        // adjacency to current weights once per matrix, in edge order.
+        for (std::size_t k = 0; k < level.adjacent.size(); ++k) {
+            const auto& neighbor = level.adjacent[k];
+            value.stencil[k] = {neighbor.node, value.conductance[neighbor.edge]};
+        }
         auto& next = values_[l + 1]; std::fill(next.compliance.begin(), next.compliance.end(), 0); std::fill(next.conductance.begin(), next.conductance.end(), 0);
         for (std::size_t i = 0; i < value.compliance.size(); ++i) next.compliance[level.parent[i]] += value.compliance[i];
         for (std::size_t e = 0; e < level.edges.size(); ++e) if (level.edge_parent[e] != none)
@@ -267,13 +275,24 @@ bool PressureMultigrid::prepare(std::span<const double> compliance, std::span<co
     }
     prepared_ = true; return true;
 }
+namespace {
+inline double row_residual(const MultigridLevel& level, const MultigridValues& value, std::size_t i) {
+    const auto x = value.correction[i];
+    double sum = value.rhs[i] - value.compliance[i] * x;
+    const auto first = level.adjacent_offsets[i], end = level.adjacent_offsets[i + 1];
+    const auto subtract = [&](std::size_t k) {
+        sum -= value.stencil[k].weight * (x - value.correction[value.stencil[k].node]);
+    };
+    if (end - first == 4) {
+        subtract(first); subtract(first + 1); subtract(first + 2); subtract(first + 3);
+    } else for (auto k = first; k < end; ++k) subtract(k);
+    return sum;
+}
+}
 void PressureMultigrid::residual(std::size_t l) {
     auto& value = values_[l]; const auto& level = topology_->levels()[l];
     rows(value.rhs.size(), [&](std::size_t i) {
-        double sum = value.rhs[i] - value.compliance[i] * value.correction[i];
-        for (auto k = level.adjacent_offsets[i]; k < level.adjacent_offsets[i + 1]; ++k) {
-            const auto& neighbor = level.adjacent[k]; sum -= value.conductance[neighbor.edge] * (value.correction[i] - value.correction[neighbor.node]);
-        }
+        const double sum = row_residual(level, value, i);
         value.scratch[i] = sum;
     });
 }
@@ -294,10 +313,7 @@ void PressureMultigrid::smooth(std::size_t l, bool reverse) {
         // directly. This retains each row's arithmetic order while avoiding
         // a separate residual write/read and correction-update pass.
         rows(value.correction.size(), [&](std::size_t i) {
-            double sum = value.rhs[i] - value.compliance[i] * value.correction[i];
-            for (auto k = level.adjacent_offsets[i]; k < level.adjacent_offsets[i + 1]; ++k) {
-                const auto& neighbor = level.adjacent[k]; sum -= value.conductance[neighbor.edge] * (value.correction[i] - value.correction[neighbor.node]);
-            }
+            const double sum = row_residual(level, value, i);
             value.scratch[i] = value.correction[i] + (omega * value.relaxation[i]) * sum;
         });
         value.correction.swap(value.scratch);

@@ -218,6 +218,10 @@ private:
   // The last advance_into's audit totals of its result, by row block.
   bool carried_valid=false;double carried_gravity=0;
   Totals carried_totals;std::vector<Totals> carried_block_sums;
+  // A completed consuming call lends its old sparse buffers to the
+  // next rebuild. All offsets and entries are overwritten in that pass.
+  SparseMass spare_masses;
+  SparsePassive spare_passives;
   TickResult advance_impl(const State& initial,State* consumed,std::vector<Eos>* readings,double dt,double gravity,double threshold,
                           std::span<const std::uint8_t> blocked,std::size_t budget,std::span<const double> due,double maximum_active_interval) {
     if(!due.empty() && due.size()!=grid.N)throw std::invalid_argument("Game activity step coverage differs");
@@ -460,6 +464,7 @@ private:
       });
       for(std::size_t b=0;b<cell_blocks;++b){mass_start[b+1]+=mass_start[b];passive_start[b+1]+=passive_start[b];}
       auto& masses=out.state.masses;auto& passives=out.state.passives;
+      masses=std::move(spare_masses);passives=std::move(spare_passives);
       masses.offsets.resize(grid.N+1);passives.offsets.resize(grid.N+1);
       masses.species.resize(mass_start.back());masses.mass.resize(mass_start.back());
       passives.species.resize(passive_start.back());passives.mass.resize(passive_start.back());
@@ -497,7 +502,12 @@ private:
     out.momentum_error=std::max(mx.operands.value()?std::abs(mx.residual.value())/mx.operands.value():0,my.operands.value()?std::abs(my.residual.value())/my.operands.value():0);
     out.totals=std::move(after);out.sink_j=removed_energy.value();
     execution_history->committed(execution_work,region_ms,execution);
-    if(consumed) {carried_totals=out.totals;carried_block_sums=std::move(block_sums);carried_gravity=gravity;carried_valid=true;}
+    if(consumed) {
+      carried_totals=out.totals;carried_block_sums=std::move(block_sums);carried_gravity=gravity;carried_valid=true;
+      // The rebuild and its audits have finished reading the input.
+      spare_masses=std::move(consumed->masses);
+      spare_passives=std::move(consumed->passives);
+    }
     out.regional_setup_ms=setup_ms+lap();out.regional_capture_ms=capture_ms;out.regional_run_ms=run_ms;
     out.regional_merge_ms=merge_ms;out.regional_rebuild_ms=rebuild_ms;
     return out;

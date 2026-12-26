@@ -221,7 +221,15 @@ public:
     const auto books = [&](std::size_t cell) {
       return booked.empty() || booked[topology.labels[cell]] != 0;
     };
+    // A cell's mass is summed once in species order below. Reuse it
+    // for this block's incident faces. A face on the lower edge can
+    // also reach outside the block, including around a periodic grid.
+    const auto first_cell = grid.block_row_begin(block) * grid.W;
+    const auto cell_count = grid.block_row_end(block) * grid.W - first_cell;
+    thread_local std::vector<double> local_mass;
+    if (local_mass.size() < cell_count) local_mass.resize(cell_count);
     const auto inventory = [&](k::Index i) {
+      if (i - first_cell < cell_count) return local_mass[i - first_cell];
       double total = 0;
       if (i != k::none)
         for (std::size_t a = state.masses.offsets[i];
@@ -233,21 +241,25 @@ public:
       sum->species.resize(species_count);
     const auto y0 = grid.block_row_begin(block), y1 = grid.block_row_end(block);
     for (std::size_t i = y0 * grid.W; i < y1 * grid.W; ++i) {
+      // All bookings of one cell go to the same entry. No other
+      // entry is inserted until this cell's last booking.
+      auto *entry = !grid.wall[i] && books(i) ? &part.of(i) : nullptr;
       double mass = 0;
       for (std::size_t a = state.masses.offsets[i];
            a < state.masses.offsets[i + 1]; ++a) {
         const double m = state.masses.mass[a];
         mass += m;
-        if (!grid.wall[i] && books(i))
-          part.mass(i, state.masses.species[a], sign * m);
+        if (entry)
+          RegionPartial::find(entry->species, state.masses.species[a]).add(sign * m);
         if (sum)
           sum->species[state.masses.species[a]].add(m);
       }
+      local_mass[i - first_cell] = mass;
       const double potential =
           mass * gravity * (static_cast<double>(i / grid.W) + .5) * grid.h;
-      if (!grid.wall[i] && books(i)) {
-        part.energy(i, sign * state.energy[i]);
-        part.energy(i, sign * potential);
+      if (entry) {
+        entry->energy.add(sign * state.energy[i]);
+        entry->energy.add(sign * potential);
       }
       if (sum) {
         sum->energy.add(state.energy[i]);
@@ -258,9 +270,9 @@ public:
       if (!state.passives.mass.empty())
         for (std::size_t a = state.passives.offsets[i];
              a < state.passives.offsets[i + 1]; ++a) {
-          if (!grid.wall[i] && books(i))
-            part.passive(i, state.passives.species[a],
-                         sign * state.passives.mass[a]);
+          if (entry)
+            RegionPartial::find(entry->passives, state.passives.species[a])
+                .add(sign * state.passives.mass[a]);
           if (sum)
             sum->passives[state.passives.species[a]].add(state.passives.mass[a]);
         }
@@ -276,8 +288,9 @@ public:
             throw std::runtime_error("Private region J without inertia");
           const double kinetic = .5 * j[f] * (j[f] / inertia);
           if (books(i)) {
-            part.energy(i, sign * kinetic);
-            part.momentum(i, x, sign * j[f]);
+            auto &entry = part.of(i);
+            entry.energy.add(sign * kinetic);
+            (x ? entry.jx : entry.jy).add(sign * j[f]);
           }
           if (sum) {
             sum->energy.add(kinetic);

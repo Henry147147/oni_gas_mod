@@ -35,6 +35,7 @@ private:
 struct MultigridValues {
     std::vector<double> compliance, conductance, diagonal, relaxation;
     std::vector<double> rhs, correction, scratch;
+    std::vector<MultigridTerm> stencil;
 };
 // One fixed, symmetric V-cycle per application. All numerical coefficients are
 // replaced before a Newton solve; topology is immutable and may be shared.
