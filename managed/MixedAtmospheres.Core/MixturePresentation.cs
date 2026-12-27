@@ -70,7 +70,7 @@ namespace MixedAtmospheres.Core
         /// <summary>Fraction of gas-phase moles. Condensed constituents have no gas fraction or partial pressure.</summary>
         public double? GasMoleFraction { get; }
         /// <summary>Share by mass among liquids only. Independent of tile fill and headspace.</summary>
-        public double? LiquidMassFraction { get; }
+        internal double? LiquidMassFraction { get; }
         public double? PartialPressurePa { get; }
         /// <summary>Supplied EOS partial volume; gas entries are thermodynamic shares, not separate spatial phases.</summary>
         public double? ThermodynamicPartialVolumeCubicMetres { get; }
