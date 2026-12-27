@@ -138,10 +138,12 @@ and the opacity settings, and a publication lasts several Unity frames (four
 at speed 3, twelve at speed 1, all of a pause). ONI's texture buffers keep
 their last upload in a render texture, so a frame whose inputs match the last
 completed upload, with its visible cells inside that upload's range, reuses
-it: the stock and mod cell callbacks return at once and `TextureBuffer.Unlock`
-returns the unwritten page to its pool without an upload or blit
-(`MixtureWorldRendering.GasReuse.cs`). Validation probes, the compact-texture
-proof, a time-lapse capture, a lost render texture, a texture reset and half a
+it. Since 1.16.4, `PropertyTextureUploads` skips the page lock, worker
+dispatch and unlock for those three records when the record layout, owner
+and buffers match. As a fallback, the stock and mod cell callbacks return
+at once and `TextureBuffer.Unlock` returns the unwritten page to its pool
+without an upload or blit (`MixtureWorldRendering.GasReuse.cs`).
+Validation probes, the compact-texture proof, a time-lapse capture, a lost render texture, a texture reset and half a
 second since the last upload all upload as before. `MA_FRAME_LOG=1` reports
 `gas_texture_uploads` and `gas_texture_reuses` per window.
 

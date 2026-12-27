@@ -1,6 +1,8 @@
 # 1.16.4 performance checks
 
-The private 1.16.4 package is `b19c82f`. The [Workshop version](playtest-1.16.3.md#workshop-verification)
+The [updated private package](#frame-times-in-6e8ffdf) is `6e8ffdf`.
+The first simulation comparison used the earlier `b19c82f` code and its
+predecessors. The [Workshop version](playtest-1.16.3.md#workshop-verification)
 is 1.16.3 at `eee8367`. Replays used 8.61% less time per tick on average
 and 7.70% less at p95. [In the games](#live-games), three of four colonies
 advanced faster at the 3× setting but took longer to render each frame.
@@ -243,7 +245,7 @@ Automatic still uses the physical core count. This experiment establishes
 the best observed result over the twelve settings on this machine.
 It cannot exclude faster implementations or establish a universal optimum.
 
-## Final package
+## Previous private package
 
 After the validation speed fix, `b19c82f` passed 10/10 patch steps with
 no skips, including both reservoir batches. The standalone suites and 12
@@ -264,3 +266,157 @@ The in-game runs and stress tests are under `cd05e4a/`, with the final
 ZIP and confirmations under `b19c82f/`. The compatibility builds are
 `build-linux-ubuntu2204-cd05e4a` and `build-linux-ubuntu2204-b19c82f`.
 Patch results are under `artifacts/acceptance/<revision>/runs/patch-v1/`.
+
+## Frame times in 6e8ffdf
+
+The updated private package targets the time spent on the main thread
+while the solver runs. On November 22 the instrumented mod took 22.55 ms
+on an average tick frame before these changes and 19.57 ms afterwards
+(one separate frame-log run each, averaging the last four active 15 s
+windows). The time-lapse screenshot still coincided with a roughly
+two-second hitch on this save. The measurements below include it.
+
+### Changes and short checks
+
+* The regular performance log records intervals between Unity frames on a
+  monotonic wall clock. Each 150-tick window has a sample count, nearest-rank
+  p95, p99 and maximum. The fixed buffer holds 16,384 intervals. An overflow
+  reports the missed count and suppresses the percentiles. The benchmark
+  reader still accepts older logs.
+* A 34 s sampling profile of November 22 attributed 6.2% of main-thread
+  samples to exact pipe sums, including the harness's audit. Temperature
+  only needs the first correctly rounded word of a difference. For a
+  proposed nonzero contact the exact sign of the energy remaining after
+  the proposed work suffices to accept it. Rejections still get the full
+  limit. Neither path discards any stored heat, mass or germs. The
+  randomized comparison caught an overflow discrepancy during development.
+  Extreme inputs now use the original path.
+* On the release-mode contact benchmark the temperature numerator went
+  from 130.3 to 25.4 ns and the contact decision from 252.7 to 166.0 ns
+  (nine-sample medians, 51,200 operations each). Reproduce with
+  `tools/run_locked.sh high env DOTNET_TieredCompilation=0 dotnet run -c Release --project tools/ColonyConduitTests -- --benchmark-contact`.
+* With pinned fluid views, a spare snapshot, at least 65,536 cells and
+  eight logical CPUs, the independent snapshot copy can run alongside
+  the fluid view copy. The main thread joins it before game callbacks.
+  Failure drains the worker before the native allocation can go away.
+* On a [gas texture reuse](native-fluid-rendering.md#gas-texture-reuse),
+  the three unchanged textures skip dispatching their jobs. A November 22
+  frame log counted 2,433 reuses and 552 uploads. A separate proof run
+  checked 2,048 color, 2,048 opacity and 2,048 hazard outputs with zero
+  mismatches. This checks CPU texture writes. Reuse is off in that proof.
+
+Short screens used the same save on Linux with 3× selected, excluding the
+first 150 ticks and partial windows. Each row below covers two warmed
+windows. These single launches guided selection. They are sensitive to
+how much game work each real second contains.
+
+| November 22 screen | FPS | p95 ms | p99 ms | Game speed |
+| --- | ---: | ---: | ---: | ---: |
+| Reference | 43.66 | 48.36 | 63.33 | 1.524× |
+| Copy overlap alone | 41.85 | 48.98 | 64.36 | 1.619× |
+| Temperature alone | 42.95 | 48.14 | 61.32 | 1.600× |
+| Both pipe changes | 42.56 | 47.55 | 56.39 | 1.684× |
+| Both pipe changes and gas reuse | 44.10 | 46.41 | 57.40 | 1.605× |
+| Also dispatch small texture jobs serially | 43.11 | 46.53 | 57.08 | 1.566× |
+
+The serial dispatch experiment was dropped. The first reference launch
+overlapped a video encoder and was repeated. The reference in the table
+is the repeat. The first temperature prototype preceded the overflow fix.
+All packaged comparisons below use the corrected code.
+
+### Packaged game comparisons
+
+The reference uses the previous private 1.16.4 code at `b19c82f` plus
+only the frame logging from `0df9d8a`. The candidate is the verified ZIP
+at `6e8ffdf`. Build 766861, saves, platform, worker selection, speed
+button and CPU reservations match the [earlier runs](#live-games).
+Every set of four launches reverses the order for its second pair.
+Industrial and the storm at 3× each have two such sets. A separate
+pair of 1.16.3 launches on each save at 3× measures retained simulation
+gains. The Steam build predates interval logging.
+
+Across 36 launches, all 212 warmed windows passed the owner, fixture,
+ledger, speed-button, sample and skipped-relaxation checks. There were
+170,535 recorded Unity intervals in the two instrumented builds. Each
+launch excludes the initial 150 ticks and partial windows. FPS uses
+interval count divided by wall time. Simulation speed uses game seconds
+divided by wall seconds. Columns average the launch results. Frame
+percentiles average the individual window percentiles, with lower being
+better. The intervals measure Unity callbacks, including stalls. They
+do not measure monitor scanout or input latency.
+
+| Save, button | Ticks/launch | Pairs | FPS before → after | Frame p95 ms | Frame p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| November 22, 3× | 750 | 2 | 41.91 → 43.57 | 49.38 → 46.45 | 63.44 → 57.31 |
+| Spaced Out v3, 3× | 900 | 2 | 62.08 → 62.92 | 29.86 → 29.20 | 34.14 → 33.25 |
+| Industrial v4, 3× | 2,100 | 4 | 68.88 → 62.52 | 23.51 → 24.95 | 26.66 → 27.89 |
+| November 17 storm, 3× | 455 | 4 | 121.19 → 116.82 | 16.98 → 17.11 | 20.89 → 21.05 |
+| November 17 storm, 1× | 455 | 2 | 108.33 → 109.35 | 15.62 → 15.63 | 19.44 → 18.91 |
+
+| Save, button | Steam 1.16.3 speed | Previous 1.16.4 | Updated 1.16.4 | Tick mean ms, previous → updated | Tick p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| November 22, 3× | 1.446× | 1.563× | 1.540× | 97.84 → 99.69 | 159.85 → 161.65 |
+| Spaced Out v3, 3× | 2.465× | 2.649× | 2.641× | 57.21 → 57.54 | 90.67 → 89.73 |
+| Industrial v4, 3× | 2.959× | 2.959× | 2.959× | 30.43 → 30.23 | 33.66 → 33.58 |
+| November 17 storm, 3× | 1.108× | 1.177× | 1.286× | 148.09 → 133.75 | 346.50 → 272.34 |
+| November 17 storm, 1× | — | 0.958× | 0.955× | 151.90 → 151.83 | 357.80 → 348.93 |
+
+All three previously faster saves still advance faster than 1.16.3,
+by 6.5%, 7.2% and 16.0% respectively. Industrial held the same pace
+with 8.6% less mean tick time than 1.16.3. Relative to the earlier
+1.16.4, November 22 gave up 1.4% of game speed and Spaced Out 0.3%.
+The storm advanced 9.2% faster at 3× while rendering 3.6% fewer frames
+per second. At normal speed it still fell short of sustained 1×.
+These samples cannot establish a speed guarantee on another save or PC.
+
+### Within-session checks
+
+Industrial varied from 63.82 to 73.14 FPS even among reference launches.
+The separate-launch loss of 9.2% merits investigation. To test whether
+the changes themselves slowed a similar scene, a private diagnostic
+build switched the pipe shortcuts, snapshot overlap and earlier gas
+reuse check together in pairs of adjacent 25-tick blocks. The first
+175 ticks and unmatched blocks were left out. A second launch reversed
+the order in every pair. Each block used all its raw intervals for the
+ranks. The table gives the median paired change with the shortcuts on.
+Tick throughput uses completed ticks per wall second. Short blocks can
+shift work between adjacent samples, especially during the storm.
+
+| 3× save | Pairs | FPS | Frame p95 | Frame p99 | Tick throughput |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| November 22 | 22 | +6.65% | −6.51% | −5.92% | −0.13% |
+| Spaced Out v3 | 28 | +0.47% | −1.78% | −2.69% | +0.11% |
+| Industrial v4 | 76 | −0.02% | −0.50% | −1.25% | +0.15% |
+| November 17 storm | 10 | +4.56% | −3.53% | −4.56% | −8.26% |
+
+November 22 shows the clearest rendering gain. Industrial split 38/76
+on FPS. The within-session test did not reproduce the separate-launch
+loss. In four other instrumented Industrial runs, the mod's measured
+tick-frame portion averaged 5.57 ms before and 5.34 ms after, while the
+average quiet frame varied from 13.26 to 18.00 ms. The source of the
+between-launch variation remains unresolved. The storm's short-block
+tradeoff ran the other way from the full launches. There is no evidence
+of a consistent improvement in both metrics on that save.
+
+### Verification and evidence
+
+The package passed all 18 patch steps with no skips, including Linux,
+Windows under Proton, Moono, pipe filter, pump, biology, thermal,
+rounding, save and meteor reload checks. The offline suites included
+683 Python tests, 96 Linux and 97 Windows native tests, and the managed
+harnesses. The separate Ubuntu 22.04 compatibility run passed 96 tests.
+All 12 shipping dependency checks passed. The game-free speed run
+completed all six generated colonies and ten private captures.
+
+The ZIP matched the staged files. SHA-256 is
+`2eecf5692b802d1d9597858ec5806f6390e35c6edc5e360cf6ae7888a9f48acc`.
+The two current native libraries per OS are byte-identical to
+`b19c82f`, so the [paired native replay results](#selecting-the-native-build)
+still describe this solver. The full 1.16.3 release suite was not repeated.
+
+Local evidence is in `artifacts/v1.16.4/6e8ffdf/`, the corresponding
+`artifacts/acceptance/6e8ffdf/runs/patch-v1/` and `artifacts/fps164/`.
+The compatibility build is `build-linux-ubuntu2204-6e8ffdf`. From the
+checkout, run `python3 artifacts/fps164/check-results.py` for the 36 launches,
+`python3 artifacts/fps164/crossover.py` for adjacent blocks and
+`python3 artifacts/fps164/diag.py` for the separate instrumented breakdowns.

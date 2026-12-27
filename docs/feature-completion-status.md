@@ -1,6 +1,6 @@
 # Feature completion work
 
-**[Private 1.16.4 performance checks](playtest-1.16.4.md).** The final package at `b19c82f` passed 10/10 patch steps. In 128 paired colony replays, mean simulation time fell 8.61% and p95 fell 7.70%. Three live saves advanced faster and took longer to render each frame. The storm still fell short of 1× on normal speed. Steam remains on 1.16.3.
+**[Private 1.16.4 frame times](playtest-1.16.4.md#frame-times-in-6e8ffdf).** Package `6e8ffdf` passed 18/18 patch steps. Compared with the previous 1.16.4, November 22 gained 4.0% FPS and cut p99 frame time by 9.7%. Spaced Out also improved. Industrial results varied between launches. At 3× the storm advanced faster but lost FPS. The simulation gains over Steam 1.16.3 remain on all three faster saves. The storm still fell short of 1× on normal speed.
 
 **[1.16.3 is live](playtest-1.16.3.md#workshop-verification).** Steam serves `eee8367` with the pool evacuation, pump, filter and duplicate menu fixes. The new UI tab includes all three tile readouts, the list limit and the trace threshold. Both ten-cycle tests passed. The original suite had one failure in 188 steps. The [diagnosis](playtest-1.16.3.md#reservoir-reader-investigation) traced it to a biology tick between two test scenarios.
 
