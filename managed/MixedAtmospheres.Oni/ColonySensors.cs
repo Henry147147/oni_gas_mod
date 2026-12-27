@@ -39,29 +39,32 @@ namespace MixedAtmospheres.Oni
             return mass > 0 && mass >= TraceFraction * phase;
         }
 
-        // The mole share (0..1) of one gas among a cell's gases, for the gas
-        // share sensor (docs/settings.md). Off the owned asteroid a cell holds
-        // one element: all of it or none.
-        internal static double GasShare(int cell, Element? wanted)
+        // Gas fractions use molecular amounts. Liquid fractions use only liquid
+        // mass, even when the cell also contains gas or is only partly full.
+        internal static double GasShare(int cell, Element? wanted) => Share(cell, wanted, true);
+
+        internal static double Share(int cell, Element? wanted, bool gas)
         {
-            try { return ReadGasShare(cell, wanted); }
-            catch (System.Exception error) { ColonyFault.Raise("gas share sensor", error); return wanted != null && Grid.Element[cell] == wanted && Grid.Mass[cell] > 0 ? 1 : 0; }
-        }
-        private static double ReadGasShare(int cell, Element? wanted)
-        {
-            if (wanted == null || !wanted.IsGas || !Grid.IsValidCell(cell)) return 0;
-            if (!ColonyOwner.Active || !ColonyOwner.OwnsFluidCell(cell)) return Grid.Element[cell] == wanted && Grid.Mass[cell] > 0 ? 1 : 0;
-            var count = ColonyOwner.Composition(cell, out var indices, out var masses);
-            double all = 0, mine = 0;
-            for (var k = 0; k < count; ++k)
+            if (!Grid.IsValidCell(cell) || wanted == null || !(gas ? wanted.IsGas : wanted.IsLiquid)) return 0;
+            try
             {
-                var e = ElementLoader.elements[(int)indices[k]];
-                if (!e.IsGas || !(e.molarMass > 0)) continue;
-                var moles = masses[k] / OniMolarMass.KgPerMol(e);
-                all += moles;
-                if (e == wanted) mine += moles;
+                if (ColonyOwner.OwnsFluidCell(cell))
+                {
+                    var count = ColonyOwner.Composition(cell, out var indices, out var masses);
+                    double all = 0, mine = 0;
+                    for (var k = 0; k < count; ++k)
+                    {
+                        var e = ElementLoader.elements[(int)indices[k]];
+                        if (gas ? !e.IsGas || !(e.molarMass > 0) : !e.IsLiquid) continue;
+                        var amount = gas ? masses[k] / OniMolarMass.KgPerMol(e) : masses[k];
+                        all += amount;
+                        if (e == wanted) mine += amount;
+                    }
+                    return all > 0 ? mine / all : 0;
+                }
             }
-            return all > 0 ? mine / all : 0;
+            catch (System.Exception error) { ColonyFault.Raise("share sensor", error); }
+            return Grid.Element[cell] == wanted && Grid.Mass[cell] > 0 ? 1 : 0;
         }
 
         // Gas or liquid mass of a cell for an atmo or hydro sensor.

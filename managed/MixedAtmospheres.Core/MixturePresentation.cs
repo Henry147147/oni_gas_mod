@@ -69,6 +69,8 @@ namespace MixedAtmospheres.Core
         public double Moles { get; }
         /// <summary>Fraction of gas-phase moles. Condensed constituents have no gas fraction or partial pressure.</summary>
         public double? GasMoleFraction { get; }
+        /// <summary>Share by mass among liquids only. Independent of tile fill and headspace.</summary>
+        public double? LiquidMassFraction { get; }
         public double? PartialPressurePa { get; }
         /// <summary>Supplied EOS partial volume; gas entries are thermodynamic shares, not separate spatial phases.</summary>
         public double? ThermodynamicPartialVolumeCubicMetres { get; }
@@ -85,9 +87,10 @@ namespace MixedAtmospheres.Core
         public string PartialPressureText => PartialPressurePa.HasValue ? MixturePresentationText.PositiveNumber(PartialPressurePa.Value, MassKg > 0) + " Pa" : "not a gas";
         internal MixtureConstituentPresentation(string id, string name, NativeMatterPhase phase, double mass,
             double moles, double? fraction, double? partialPressure, double? limit, bool trace, bool contaminant, bool otherGases,
-            double? thermodynamicPartialVolume = null, bool toxic = false)
+            double? thermodynamicPartialVolume, bool toxic, double? liquidMassFraction)
         {
             MaterialId = id; DisplayName = name; Phase = phase; MassKg = mass; Moles = moles;
+            LiquidMassFraction = liquidMassFraction;
             GasMoleFraction = fraction; PartialPressurePa = partialPressure; ContaminantMoleFractionLimit = limit;
             IsTrace = trace; ExceedsOwnLimit = contaminant; IsContaminant = contaminant || toxic;
             otherGasConstituentsPresent = otherGases;
@@ -653,6 +656,10 @@ namespace MixedAtmospheres.Core
         internal IReadOnlyList<MixtureConstituentPresentation> BuildRows(MixturePresentationData data)
         {
             var rows = new List<MixtureConstituentPresentation>(data.Values.Length);
+            // Sum directly so a trace liquid is not lost to total minus gas.
+            double liquidMass = 0;
+            foreach (var value in data.Values)
+                if (value.Definition.Material.Phase == NativeMatterPhase.Liquid) liquidMass += value.MassKg;
             foreach (var value in data.Values)
             {
                 var resolved = value.Definition; var material = resolved.Material; var isGas = material.Phase == NativeMatterPhase.Gas;
@@ -661,7 +668,8 @@ namespace MixedAtmospheres.Core
                 rows.Add(new MixtureConstituentPresentation(material.Id, resolved.Style.DisplayName, material.Phase, value.MassKg, value.Moles,
                     isGas ? value.GasFraction : (double?)null, isGas ? value.SuppliedPartialPressure ?? value.GasFraction * data.TotalPressurePa : (double?)null,
                     limit, isGas && value.GasFraction < options.MeaningfulGasMoleFraction, contaminant, data.GasConstituentCount > 1,
-                    value.ThermodynamicPartialVolume, toxic));
+                    value.ThermodynamicPartialVolume, toxic,
+                    material.Phase == NativeMatterPhase.Liquid && liquidMass > 0 ? value.MassKg / liquidMass : (double?)null));
             }
             rows.Sort((left, right) =>
             {

@@ -74,7 +74,7 @@ namespace MixedAtmospheres.Oni
                 ColonyWindowsLifecycle.Install();
                 GasDiffusionOptions.Initialize();
                 MixtureOverlays.InitializeStrings();
-                GasShareSensorConfig.InitializeStrings();
+                ShareSensorBuildings.InitializeStrings();
                 ColonyRuntimeValidation.Initialize();
                 ModSettingsRuntime.Initialize(); // docs/settings.md; after the validation request is known
                 NativeElementTagChecks.WarmNativeCalls();

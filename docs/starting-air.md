@@ -57,8 +57,8 @@ built from the colony's own settings (`ColonyPrimer.cs`):
   temperature. With **Evaporation below boiling** on, this item is replaced by
   "Evaporation below boiling is on: air near water holds about 2% steam and
   wet rooms form dew (Gameplay → Boiling and condensation)."
-- A Gas Element Sensor reacts to its gas from 0.1% of the air by mass; a Gas
-  Share Sensor switches at a share you choose.
+- Share Sensors measure gas by moles and liquid by mass. Dreckos regrow
+  scales in at least 50% hydrogen by moles.
 
 Each item was checked against the code or follows from the element table:
 an electrolyzer splits water, so with 32 g/mol oxygen and 2 g/mol hydrogen
@@ -74,10 +74,17 @@ trace threshold by mass of their phase (`ColonySensors.cs`). **Settings →
 Gameplay → How it plays** shows the same list again, with the shown
 settings' numbers (the colony's in a colony, new colonies' at the main menu).
 
-The **Gas Share Sensor**, unlocked with the gas element sensor, compares the
-selected constituent's share by moles with a percentage threshold. Use it to
-control oxygen production or filtration. It reads the full mixture in its
-cell, including gases that are not the dominant constituent.
+In Automation, each Share Sensor unlocks with its corresponding Element
+Sensor. Select an element, then set **Above** or **Below** and a percentage.
+The **Gas Share Sensor** measures the selected gas by moles among gases.
+The **Liquid Share Sensor** measures the selected liquid by mass among liquids.
+A tile with 30 kg water and 70 kg brine reads 30% water even if the tile
+also holds gas. The tile's liquid volume percentage tells you how full it is.
+
+For a Drecko or Glossy Drecko ranch, aim a little above 50% hydrogen by
+moles where the critters climb. The local share varies with height. The
+rest can be oxygen so Mealwood and Bristle Blossom can grow there if their
+other needs are met. Scale growth stops below 50%.
 
 Implementation: `ColonyStartingAir.cs`, `StartingAirBridge.cs`,
 `GasShareSensor.cs`; engine-free arithmetic/settings tests in

@@ -293,7 +293,7 @@ namespace MixedAtmospheres.Oni
             if (row.GasMoleFraction.HasValue)
                 result += " · " + Percent(row) + " by moles · partial pressure " +
                     (ExactReadings || !row.PartialPressurePa.HasValue ? row.PartialPressureText : Amount(row.PartialPressurePa.Value, row, " Pa"));
-            else result += " · liquid constituent · gas partial pressure not applicable";
+            else result += " · " + LiquidShare(row) + " · gas partial pressure not applicable";
             if (row.IsTrace) result += " · trace";
             if (row.IsContaminant) result += " · toxic";
             return result;
@@ -360,7 +360,7 @@ namespace MixedAtmospheres.Oni
                     }
                 }
                 var name = ElementName(row.DisplayName, highlightNames) + (row.IsTrace ? " (trace)" : "") + (row.IsContaminant ? " · toxic" : "");
-                var details = row.GasMoleFraction.HasValue ? Percent(row) + " by moles" : "Liquid constituent";
+                var details = row.GasMoleFraction.HasValue ? Percent(row) + " by moles" : LiquidShare(row);
                 details += " · " + (ExactReadings ? row.MassTextKg + " · " + row.MolesText : Amount(row.MassKg, row, " kg") + " · " + Amount(row.Moles, row, " mol"));
                 var pressure = row.PartialPressurePa.HasValue ? "Partial pressure " +
                     (ExactReadings ? row.PartialPressureText : Amount(row.PartialPressurePa.Value, row, " Pa")) : "Gas partial pressure not applicable";
@@ -839,12 +839,21 @@ namespace MixedAtmospheres.Oni
             var text = Friendly(fraction * 100);
             return (fraction < 1 && text == "100" ? "<100" : fraction > 0 && text == "0" ? "<0.001" : text) + "%";
         }
+        private static string LiquidPercent(MixtureConstituentPresentation row) =>
+            ExactReadings ? MixturePresentationText.Percent(row.LiquidMassFraction!.Value, row.MassKg > 0) :
+                MixtureReadingText.Percent(row.LiquidMassFraction!.Value, SignificantFigures, row.MassKg > 0);
+
+        private static string LiquidShare(MixtureConstituentPresentation row) =>
+            row.LiquidMassFraction.HasValue ? LiquidPercent(row) + " by mass of liquid" : "Liquid constituent";
+
         // The liquids a cell holds, for the hover card's liquid volume line.
         private static string LiquidNames(MixturePresentation reading, bool highlightNames)
         {
-            var names = reading.Constituents.Where(row => row.Phase == NativeMatterPhase.Liquid && row.MassKg > 0)
-                .OrderByDescending(row => row.MassKg).Select(row => ElementName(row.DisplayName, highlightNames)).ToArray();
-            return names.Length == 0 ? "" : " (" + string.Join(", ", names) + ")";
+            var liquids = reading.Constituents.Where(row => row.LiquidMassFraction.HasValue && row.MassKg > 0).ToArray();
+            if (liquids.Length == 0) return "";
+            if (liquids.Length == 1) return " (" + ElementName(liquids[0].DisplayName, highlightNames) + ")";
+            return " (" + string.Join(", ", liquids.Select(row => ElementName(row.DisplayName, highlightNames) +
+                " " + LiquidPercent(row))) + " by mass)";
         }
         private static void Line(HoverTextDrawer drawer, SelectToolHoverTextCard card, string text, bool warning = false)
         { drawer.NewLine(); drawer.DrawText(text, warning ? card.Styles_Warning.Standard : card.Styles_BodyText.Standard); }

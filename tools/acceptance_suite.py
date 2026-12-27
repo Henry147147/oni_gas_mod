@@ -87,7 +87,7 @@ LINUX_BATCHES = (
     "electrolysis,electrolyzer-blocked,deoxidizer,rust-deoxidizer,space-heater",
     "gas-generator,coal-generator,polymer-press,oil-refinery,deodorizer",
     "skimmer,terrarium,bottle-emptier,pipes,filter",
-    "sensor,vent-overpressure,liquid-pump,meteor,geyser",
+    "sensor,vent-overpressure,liquid-pump,meteor,geyser,ranch,share-sensors,liquid-lock",
     "germs,world-germs,puft,pacu,plant",
     "wheezewort,oxyfern,hazards,rocket-exhaust,mixed-pipes",
     "mixed-pipe-filter,mixed-pipe-boundary,mixed-pipe-output,mixed-pipe-teardown,mixed-pipe-valves",
@@ -169,6 +169,7 @@ LINUX_EXTRA_BATCHES = (
     ("wild-wheezewort", 0, (), {}),
     ("mixed-conduction-panel", 0, (), {}),
     ("mixed-pipe-disconnected-save", 0, ("--save-colony",), {}),
+    ("critter-air", 17, (), {}),  # Spaced Out! Beeta and Aquatic Parrotfish
 )
 # Third-party mods some scenarios load first. They never enter git: they lie in local/other-mods/src,
 # where tools/workshop.py fetch-mod puts a Workshop item.

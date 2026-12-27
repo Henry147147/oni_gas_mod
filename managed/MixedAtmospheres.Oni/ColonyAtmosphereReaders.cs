@@ -39,6 +39,7 @@ namespace MixedAtmospheres.Oni
             (typeof(PressureMonitor), null), (typeof(ExternalTemperatureMonitor), null), (typeof(GasLiquidExposureMonitor), null), // duplicants
             (typeof(ElementDropperMonitor), null), (typeof(DiseaseDropper), null), (typeof(FartChore), null),
             (typeof(GasAndLiquidConsumerMonitor), null),                                         // critters
+            (typeof(BeeSleepMonitor), nameof(BeeSleepMonitor.IsInCO2)),
         };
 
         private static readonly FieldInfo Elements = AccessTools.Field(typeof(Grid), nameof(Grid.Element));

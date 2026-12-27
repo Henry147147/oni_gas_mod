@@ -38,7 +38,7 @@ namespace MixedAtmospheres.Oni
             lines.Add(values.Toggle(SettingCatalog.EvaporationBelowBoiling)
                 ? "Evaporation below boiling is on: air near water holds about 2% steam and wet rooms form dew (Gameplay → Boiling and condensation)."
                 : "Boiling follows pressure: water in vacuum or thin air boils at room temperature.");
-            lines.Add("A Gas Element Sensor reacts to its gas from 0.1% of the air by mass; a Gas Share Sensor switches at a share you choose.");
+            lines.Add("Share Sensors measure gas by moles and liquid by mass. Dreckos regrow scales in at least 50% hydrogen by moles.");
             return lines;
         }
 

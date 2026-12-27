@@ -157,6 +157,10 @@ namespace MixedAtmospheres.Oni
                     case "rocket-exhaust": RocketExhaust(frame); break;
                     case "meteor": Meteor(frame, status); break;
                     case "sensor": Sensor(frame); break;
+                    case "ranch": Ranch(frame); break;
+                    case "share-sensors": ShareSensors(frame); break;
+                    case "liquid-lock": LiquidLock(frame); break;
+                    case "critter-air": CritterAir(frame); break;
                     case "starting-air": StartingAir(frame); break;
                     case "filter": Filter(frame); break;
                     case "mixed-pipes": MixedPipes(frame); break;

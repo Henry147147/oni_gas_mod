@@ -795,9 +795,12 @@ ONI's.
 
 ## Sensors
 
-The mod's Gas Share Sensor (`GasShareSensor.cs`) compares one gas's mole share
-of its cell's gas with a threshold; off the owned asteroid a cell's single
-element counts as all or none of it.
+The [Share Sensors](starting-air.md) compare one gas's mole fraction or
+one liquid's mass fraction against a percentage. Each counts only its own
+phase. Outside the owned asteroid a single element counts as all or none.
+Both use the game's logic filter picker, a keyed threshold label and one
+logic output. Copy Settings transfers the element, direction and percentage.
+The saved gas component also serves the Liquid Share Sensor.
 An element sensor (`LogicElementSensor`) on the owned asteroid is true when its
 element is present above the trace threshold, 0.1% of the mass of its phase in
 the cell (`ColonySensors.cs`, a transpiler on its sampler). Pipe element sensors
@@ -2350,6 +2353,10 @@ The home asteroid of a Spaced Out! colony is 160 cells wide with the printing po
 | `every-living-1` to `-3` | Each critter, plant and geyser of the active content, spawned in the same room for 22 ticks, with the same checks. |
 | `germs` | Slimelung released with polluted oxygen spreads with the gas. |
 | `puft` | A puft breathes the arena's polluted oxygen out of the owner. |
+| `ranch` | Sheared Dreckos and Glossy Dreckos regrow scales above 50% hydrogen by moles while Mealwood and Bristle Blossom gain maturity, then stop after dilution. |
+| `share-sensors` | Check research and menu entries, select Hydrogen and Water through ONI's side screens, read both output ports, copy settings and change both mixtures. |
+| `liquid-lock` | A flooded passage separates hydrogen and oxygen at balanced pressure. |
+| `critter-air` | Spaced Out! and Aquatic. A Beeta senses CO₂ over a film. Parrotfish evaluate the oxygen mass above a pool even when another gas dominates. |
 | `plant` | A wild mealwood in owned oxygen reads normal pressure and a safe atmosphere; one in thinner air beyond a wall reads low pressure. |
 | `wheezewort` | A Wheezewort's gas consumer runs through the owner, and the gas it takes returns to the arena or is held by the plant. |
 | `life-support` | The dev life-support building's consumer and emitter run through the owner: carbon dioxide in, oxygen out, and the emitter sees its full cell. |

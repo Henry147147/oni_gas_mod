@@ -240,6 +240,9 @@ class PlanTests(unittest.TestCase):
                 building_parts.setdefault(scenario, set()).add(mask)
                 self.assertEqual(command[command.index("--scenario") + 2:], ["--speed", "3"])
                 continue
+            if scenario == "critter-air":
+                self.assertEqual(mask, "17")
+                continue
             spaced_out = scenario.startswith("spaced-out-") or scenario in with_spaced_out
             self.assertEqual(mask, "1" if spaced_out else "0", scenario)
         self.assertEqual(building_parts, {f"every-building-{part}": {"0", "1"} for part in (1, 2, 3, 4)})

@@ -36,6 +36,7 @@ internal static class Program
             ("hover lists every non-trace gas without a top-N limit", HoverAllNonTrace),
             ("hover excludes traces while retaining their warnings and full details", CompactContaminant),
             ("hover uses the shared trace threshold including its exact boundary", HoverTraceBoundary),
+            ("liquid mass shares exclude gas and agree across views", LiquidShares),
             ("liquid inspection does not invent gas partial pressure", LiquidRows),
             ("compressed liquid shows actual fluid pressure without calling it vacuum", ActualLiquidPressure),
             ("wet mixture keeps fluid pressure separate from gas partial pressures", WetMixturePressure),
@@ -192,7 +193,8 @@ internal static class Program
             new FluidMaterial("carbon_dioxide", NativeMatterPhase.Gas, .044, 655),
             new FluidMaterial("helium", NativeMatterPhase.Gas, .004, 3116),
             new FluidMaterial("chlorine", NativeMatterPhase.Gas, .071, 360),
-            new FluidMaterial("water", NativeMatterPhase.Liquid, .018, 4184, 997)
+            new FluidMaterial("water", NativeMatterPhase.Liquid, .018, 4184, 997),
+            new FluidMaterial("brine", NativeMatterPhase.Liquid, .024, 3400, 1200)
         });
         var styles = catalog.Materials.Keys.Select(id => new MixtureSpeciesStyle(id, id, new MixtureSrgbColor(.5, .5, .5)));
         return (catalog, new MixturePresentationModel(catalog, styles, new AtmosphereSettings(), "oxygen", "carbon_dioxide",
@@ -259,6 +261,26 @@ internal static class Program
         Check(above.GasConstituents.Single(row => row.MaterialId == "oxygen").IsTrace &&
             !MixtureInspection.FormatCompactComposition(above).Any(line => line.StartsWith("oxygen ", StringComparison.Ordinal)),
             "Hover ignored the shared trace classification.");
+    }
+
+    private static void LiquidShares()
+    {
+        var (catalog, model) = Model();
+        var reading = model.Describe(catalog.CreateInventory(new Dictionary<string, double>
+            { ["water"] = 30, ["brine"] = 70, ["oxygen"] = 2 }, 300), 1);
+        var hover = string.Join(" ", MixtureInspection.FormatCompactComposition(reading));
+        Check(hover.Contains("water 30%") && hover.Contains("brine 70%") && hover.Contains("by mass"), hover);
+        foreach (var layout in new[] { "A", "B", "C" })
+        {
+            MixtureInspection.SetGasDisplay(layout, 1);
+            var rows = MixtureInspection.BuildDetailRows(reading, true);
+            foreach (var (id, share) in new[] { ("water", "30%"), ("brine", "70%") })
+            {
+                var row = rows.Single(r => r.Key == "Constituent." + id);
+                Check(row.Text.Contains(share + " by mass") && row.Tooltip.Contains(share + " by mass"), row.Text);
+            }
+        }
+        MixtureInspection.SetGasDisplay("C", 0);
     }
 
     private static void LiquidRows()
