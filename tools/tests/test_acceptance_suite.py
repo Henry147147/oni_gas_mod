@@ -217,6 +217,8 @@ class PlanTests(unittest.TestCase):
         import oni_headless
         ran = [name for s in suite.plan("release") if s.kind == "batch" for name in s.options["scenario"].split(",")]
         self.assertEqual(set(oni_headless.SCENARIOS) - set(ran), set(suite.UNTIERED_SCENARIOS))
+        # An explanation in the plan alone must not exempt a new regression.
+        self.assertEqual(set(suite.UNTIERED_SCENARIOS), {"every-building", "windows-contact", "mixed-storage-heat"})
         # The three rocket chains each build their rocket first; the four every-building parts run with the base
         # game's buildings and with Spaced Out!'s.
         self.assertEqual(len(ran), len(set(ran)) + 3 + 4)
@@ -232,6 +234,7 @@ class PlanTests(unittest.TestCase):
         with_spaced_out = {"full-colony-spacedout", "message-edges,germ-cleaner", "every-rocket-building",
                            "every-living-1", "every-living-2", "every-living-3"}
         building_parts = {}
+        pack_masks = {"critter-air": "17", "frosty-alveo-vera": "2", "prehistoric-megafrond": "8"}
         for step in extra:
             scenario = step.options["scenario"]
             command = suite.linux_command(step, package, out, CommandTests.infra)
@@ -241,8 +244,8 @@ class PlanTests(unittest.TestCase):
                 building_parts.setdefault(scenario, set()).add(mask)
                 self.assertEqual(command[command.index("--scenario") + 2:], ["--speed", "3"])
                 continue
-            if scenario == "critter-air":
-                self.assertEqual(mask, "17")
+            if scenario in pack_masks:
+                self.assertEqual(mask, pack_masks[scenario])
                 continue
             spaced_out = scenario.startswith("spaced-out-") or scenario in with_spaced_out
             self.assertEqual(mask, "1" if spaced_out else "0", scenario)
@@ -262,6 +265,16 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(len(added), 1)
         self.assertEqual((added[0].platform, added[0].options["dlc_mask"]), ("linux", 1))
         self.assertIn("spaced-out-hep", added[0].options["scenario"].split(","))
+
+    def test_thermal_and_plant_regressions_run_on_both_linux_players(self):
+        names = ("sandbox-heat-mixture", "wheezewort-removal", "mixed-pipe-trace-contact",
+                 "frosty-alveo-vera", "prehistoric-megafrond")
+        for tier in ("release", "patch"):
+            steps = suite.plan(tier, suite.PLATFORMS, names if tier == "patch" else ())
+            for scenario in names:
+                matches = [s for s in steps if s.kind == "batch" and scenario in s.options["scenario"].split(",")]
+                self.assertCountEqual([s.platform for s in matches], ["linux", "moono"])
+                self.assertEqual(matches[0].options, matches[1].options)
 
     def test_platform_selection_and_unknown_values(self):
         self.assertTrue(all(s.platform == "linux" for s in suite.plan("quick", ("linux",))))

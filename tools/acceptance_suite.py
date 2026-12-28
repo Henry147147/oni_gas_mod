@@ -172,6 +172,10 @@ LINUX_EXTRA_BATCHES = (
     ("mixed-conduction-panel", 0, (), {}),
     ("mixed-pipe-disconnected-save", 0, ("--save-colony",), {}),
     ("critter-air", 17, (), {}),  # Spaced Out! Beeta and Aquatic Parrotfish
+    # Regressions previously exercised only by individual playtest commands.
+    ("wheezewort-removal,mixed-pipe-trace-contact,sandbox-heat-mixture", 0, (), {}),
+    ("frosty-alveo-vera", 2, (), {}),
+    ("prehistoric-megafrond", 8, (), {}),
 )
 # Third-party mods some scenarios load first. They never enter git: they lie in local/other-mods/src,
 # where tools/workshop.py fetch-mod puts a Workshop item.
@@ -189,11 +193,6 @@ def other_mod_folder(name: str) -> Path:
     return folder
 # In-game scenarios that no Linux batch runs, and why.
 UNTIERED_SCENARIOS = {
-    "sandbox-heat-mixture": "isolated sandbox temperature brush check in mixed gases and liquids",
-    "wheezewort-removal": "separate removal check while a plant's exhale is in flight",
-    "mixed-pipe-trace-contact": "separate cold radiant pipe regression with a small mixed packet",
-    "frosty-alveo-vera": "a separate Frosty Planet Pack check with --dlc-mask 2",
-    "prehistoric-megafrond": "a separate Prehistoric Planet Pack check with --dlc-mask 8",
     "every-building": "the whole building list in one game; its four parts run it in the release tier",
     "windows-contact": "the WindowsPlayer contact step's own scenario",
     "mixed-storage-heat": "a strict diagnostic of development-only exact storage that exceeds its own bound by the "
