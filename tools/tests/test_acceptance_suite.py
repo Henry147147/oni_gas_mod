@@ -56,7 +56,7 @@ class PlanTests(unittest.TestCase):
         steps = suite.plan("quick")
         batches = [s for s in steps if s.kind == "batch"]
         self.assertEqual([s.options["scenario"] for s in batches], list(suite.LINUX_BATCHES))
-        self.assertEqual(len(batches), 15)
+        self.assertEqual(len(batches), 17)
         asteroids = [s for s in steps if s.kind == "asteroid"]
         self.assertEqual([s.options["cluster"] for s in asteroids], list(suite.ASTEROIDS))
         self.assertEqual({s.options["frames"] for s in asteroids}, {3000})
@@ -64,7 +64,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual([(s.name, s.options["frames"]) for s in cycles], [("linux-one-cycle", 3000)])
         self.assertIn("windows-build", names(steps))
         windows = [s.options["scenario"] for s in steps if s.kind == "proton-batch"]
-        self.assertEqual(windows, [suite.LINUX_BATCHES[i - 1] for i in (2, 3, 4, 6, 7, 10, 11, 12)])
+        self.assertEqual(windows, [suite.LINUX_BATCHES[i - 1] for i in (2, 3, 4, 6, 7, 10, 11, 12, 16, 17)])
         for name in ("windows-contact", "windows-base-source", "windows-prepared-cycle", "windows-autosave-cold",
                      "windows-settings-source", "windows-settings-load", "windows-spacedout-source",
                      "windows-spacedout-cold", "windows-spacedout-menu", "windows-spacedout-ui",
@@ -193,7 +193,8 @@ class PlanTests(unittest.TestCase):
     def test_release_adds_the_remaining_scenarios_and_the_ten_cycle_run(self):
         quick, release = names(suite.plan("quick")), suite.plan("release")
         extra = [s for s in release if s.name not in quick]
-        self.assertEqual([s.name for s in extra],
+        self.assertEqual([s.name for s in extra if s.kind == "fixture-reload"], ["linux-x53-reload"])
+        self.assertEqual([s.name for s in extra if s.kind != "fixture-reload"],
                          [f"linux-x{i}" for i in range(1, len(suite.LINUX_EXTRA_BATCHES) + 1)] +
                          ["linux-resume-refused", "linux-menu-rephysicalized", "linux-ten-cycle"])
         self.assertEqual(extra[-1].options["frames"], 30000)
@@ -276,7 +277,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(chosen, ["linux-build", "windows-build", "linux-b2", "windows-base-source",
                                   "windows-prepared-cycle", "windows-autosave-cold"])
         with self.assertRaises(ValueError):
-            suite.select(steps, "linux-b16")
+            suite.select(steps, "linux-no-such-batch")
 
     def test_dependencies_precede_their_steps(self):
         steps = suite.plan("release")

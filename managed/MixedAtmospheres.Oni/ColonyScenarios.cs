@@ -22,6 +22,7 @@ namespace MixedAtmospheres.Oni
         {
             public string Name = "", Stage = "waiting";
             public bool Finished, Passed;
+            public ulong Session;
             public List<Check> Checks = new List<Check>();
         }
         internal static Result Current { get; private set; } = new Result();
@@ -59,7 +60,7 @@ namespace MixedAtmospheres.Oni
             Current.Name = name;
             if (Current.Finished) return true;
             if (status.CompletedFrames == 0) return false;
-            if (started == 0) { started = status.CompletedFrames; Anchor(); }
+            if (started == 0) { started = status.CompletedFrames; Current.Session = status.Session; Anchor(); }
             var frame = (int)(status.CompletedFrames - started);
             try
             {
@@ -157,6 +158,12 @@ namespace MixedAtmospheres.Oni
                     case "rocket-exhaust": RocketExhaust(frame); break;
                     case "meteor": Meteor(frame, status); break;
                     case "sensor": Sensor(frame); break;
+                    case "share-persistence": SharePersistence(); break;
+                    case "phase-sensors": PhaseSensors(); break;
+                    case "breathing-matrix": BreathingMatrix(); break;
+                    case "filter-retarget": FilterRetarget(frame); break;
+                    case "ranch-cycle": RanchCycle(); break;
+                    case "breath-recovery": BreathRecovery(); break;
                     case "ranch": Ranch(frame); break;
                     case "share-sensors": ShareSensors(frame); break;
                     case "liquid-lock": LiquidLock(frame); break;

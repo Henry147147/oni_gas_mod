@@ -71,6 +71,9 @@ namespace MixedAtmospheres.Oni
         {
             if(!OwnerReloadRequested || ownerReload.Stage!=1) return;
             ownerReload.MainMenu(ColonyOwner.Active);
+            // A load fixture must inspect the second world's live objects again.
+            // Otherwise Update can immediately return the first world's results.
+            if (configuration!.Scenario.Length != 0) ColonyScenarios.Reset();
             colonyWindow.Reset();colonyOwnerWallStart=default;Report.GameStarted=false;
             Report.RestoredFrame=0;Report.Status="pending";Report.Stage="reloading-owner-colony";
         }

@@ -53,6 +53,8 @@ static class Program
         if(args.Length==2&&args[0]=="--benchmark-moves")
         {CheckpointInspection.BenchmarkMoves(args[1]);return;}
         PipeEdgeTests.Run();
+        PipeNetworkTests.Run();
+        SaveBoundaryTests.Run();
         PipeAmountStorageTests.Run();
         PipeMoveTests.Run();
         RememberedTemperatureTests.Run();

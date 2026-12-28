@@ -261,8 +261,11 @@ def validate_arguments(args) -> None:
         raise ValueError("Save I/O recovery requires native-save-domain and at least sixteen frames")
     if args.save_colony and args.mode in ("native-load-domain", *FORWARD_MODES):
         raise ValueError("--save-colony requires an initial domain scene")
-    if (getattr(args, "scenario", None) or getattr(args, "cluster", None)) and args.mode != "colony-owner":
-        raise ValueError("--scenario and --cluster require colony-owner")
+    if getattr(args, "cluster", None) and args.mode != "colony-owner":
+        raise ValueError("--cluster requires colony-owner")
+    if getattr(args, "scenario", None) and args.mode != "colony-owner":
+        if args.mode != "colony-owner-load" or args.scenario not in common.LOAD_SCENARIOS:
+            raise ValueError("--scenario requires colony-owner or a save reload fixture")
     if getattr(args,"quit_from_menu",False) and (args.mode not in OWNER_MODES or inspection):
         raise ValueError("--quit-from-menu requires an owner mode without inspection")
     settings_preset=getattr(args,"settings_preset",None)

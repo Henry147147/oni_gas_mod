@@ -96,6 +96,8 @@ LINUX_BATCHES = (
     "mixed-pipe-colony,mixed-pipe-catalogue,pitcher-pump,storage-ledger,pipe-throughput,reservoir-mix,vent-duty",
     "fault-containment",
     "base",
+    "share-persistence,phase-sensors,breathing-matrix,ranch-cycle,breath-recovery",
+    "filter-retarget",
 )
 # The scenarios the batches above leave out: every Spaced Out! one, the playtest reproductions and
 # the storage, save and pipe controls. No tier ran them until 1.13.5, and five had gone stale
@@ -202,7 +204,7 @@ ASTEROIDS = ("SandstoneDefault", "Oceania", "SandstoneFrozen", "ForestDefault", 
              "ForestHot", "Volcanic", "Badlands", "Oasis")
 ASTEROID_FRAMES = 3000
 # The WindowsPlayer set repeats these original batches (1-based indices above).
-WINDOWS_BATCHES = (2, 3, 4, 6, 7, 10, 11, 12)
+WINDOWS_BATCHES = (2, 3, 4, 6, 7, 10, 11, 12, 16, 17)
 CYCLE_FRAMES = {"one-cycle": 3000, "ten-cycle": 30000}
 PREPARED_CYCLE_FRAMES = 3132
 LINUX_TIMEOUT = 6800
@@ -372,6 +374,35 @@ def moono_only() -> list[Step]:
     ]
 
 
+FIXTURE_ASSERTIONS = {
+    "share-persistence": {
+        "Hydrogen settings", "Water settings", "Brine settings", "Hydrogen signal", "Water signal", "Brine signal",
+        "restored sensor session", "hydrogen after loading", "water after loading", "brine after loading",
+    },
+    "mixed-pipe-disconnected-save": {
+        "disconnected mixture reloads", "pipe reloads disconnected", "removed pipe was rehomed outside the conduit",
+        "repaired pipe rejoins with its mixture", "pipe accounts close after reload and repair",
+    },
+}
+
+
+def fixture_steps(batches: list[Step]) -> list[Step]:
+    """Pair a save with its continuation, using the same player and tag."""
+    steps = []
+    for batch in batches:
+        scenario = batch.options["scenario"].split(",")[0]
+        if scenario not in FIXTURE_ASSERTIONS:
+            steps.append(batch)
+            continue
+        options = dict(batch.options, save_fixture=True)
+        if "--save-colony" not in options.get("arguments", ()):
+            options["arguments"] = (*options.get("arguments", ()), "--save-colony")
+        steps.append(Step(batch.name, batch.platform, batch.kind, batch.deps, options))
+        steps.append(Step(batch.name + "-reload", batch.platform, "fixture-reload", (batch.name,),
+                          {"scenario": scenario}))
+    return steps
+
+
 def plan(tier: str, platforms: tuple[str, ...] = ("linux", "windows"), scenarios: tuple[str, ...] = ()) -> list[Step]:
     if tier not in TIERS:
         raise ValueError("unknown acceptance tier: " + tier)
@@ -401,6 +432,7 @@ def plan(tier: str, platforms: tuple[str, ...] = ("linux", "windows"), scenarios
             if not matches:
                 raise ValueError(f"No gameplay batch for {scenario!r} on the selected platform(s)")
             wanted.extend(matches)
+            wanted.extend(s.name for s in quick if s.kind == "fixture-reload" and s.deps[0] in matches)
         steps.extend(select(quick, ",".join(wanted)))
         if "windows" in platforms:
             steps.append(Step("windows-meteor-reload", "windows", "meteor-reload", ("windows-build",)))
@@ -412,8 +444,8 @@ def plan(tier: str, platforms: tuple[str, ...] = ("linux", "windows"), scenarios
         steps.append(Step("windows-build", "windows", "build"))
     if "linux" in platforms:
         build = ("linux-build",)
-        steps += [Step(f"linux-b{i}", "linux", "batch", build, {"scenario": batch})
-                  for i, batch in enumerate(LINUX_BATCHES, 1)]
+        steps += fixture_steps([Step(f"linux-b{i}", "linux", "batch", build, {"scenario": batch})
+                  for i, batch in enumerate(LINUX_BATCHES, 1)])
         steps += [Step(f"linux-{name}", "linux", "asteroid", build, {"cluster": name, "frames": ASTEROID_FRAMES})
                   for name in ASTEROIDS]
         steps.append(Step("linux-one-cycle", "linux", "cycle", build, {"frames": CYCLE_FRAMES["one-cycle"]}))
@@ -428,8 +460,8 @@ def plan(tier: str, platforms: tuple[str, ...] = ("linux", "windows"), scenarios
             steps.append(Step("linux-ten-cycle", "linux", "cycle", build, {"frames": CYCLE_FRAMES["ten-cycle"]}))
     if "windows" in platforms:
         build = ("windows-build",)
-        steps += [Step(f"windows-b{i}", "windows", "proton-batch", build, {"scenario": LINUX_BATCHES[i - 1]})
-                  for i in WINDOWS_BATCHES]
+        steps += fixture_steps([Step(f"windows-b{i}", "windows", "proton-batch", build, {"scenario": LINUX_BATCHES[i - 1]})
+                  for i in WINDOWS_BATCHES])
         steps += [
             Step("windows-contact", "windows", "proton-contact", build),
             Step("windows-base-source", "windows", "proton-base-source", build),
@@ -447,9 +479,9 @@ def plan(tier: str, platforms: tuple[str, ...] = ("linux", "windows"), scenarios
 
 
 def extra_batches() -> list[Step]:
-    return [Step(f"linux-x{i}", "linux", "batch", ("linux-build",),
+    return fixture_steps([Step(f"linux-x{i}", "linux", "batch", ("linux-build",),
                  {"scenario": scenario, "dlc_mask": mask, "arguments": tuple(arguments), "env": dict(env)})
-            for i, (scenario, mask, arguments, env) in enumerate(LINUX_EXTRA_BATCHES, 1)]
+            for i, (scenario, mask, arguments, env) in enumerate(LINUX_EXTRA_BATCHES, 1)])
 
 
 def select(steps: list[Step], only: str | None) -> list[Step]:
@@ -812,12 +844,19 @@ def build_windows(layout: Layout, revision: str, infra: Infra) -> tuple[dict, di
 
 # ---------------------------------------------------------------- game commands
 
+def fixture_arguments(step: Step, load: Path | None) -> list[str]:
+    return ["--mode", "colony-owner-load", "--dlc-mask", "0", "--load-save", str(load),
+            "--scenario", step.options["scenario"], "--reload-in-process", "--timeout", str(PROTON_BATCH_TIMEOUT)]
+
+
 def linux_command(step: Step, package: Path, output: Path, infra: Infra, load: Path | None = None) -> list[str]:
     # A cross-save step loads Moono's save on Unity's player.
     player = "linux" if step.kind == "cross-save" else step.platform
     command = [sys.executable, "tools/oni_headless.py", "run", "--game-dir", str(infra.linux_game), "--package", str(package),
                *linux_player(infra, player, step.options.get("moono_tweaks", MOONO_TWEAKS))]
     display = display_arguments(infra, player)
+    if step.kind == "fixture-reload":
+        return command + fixture_arguments(step, load) + [*display, "--output", str(output)]
     if step.kind == "cross-save":
         return command + ["--dlc-mask", "0", "--mode", "colony-owner-load", "--load-save", str(load), "--frames", str(step.options["frames"]),
                           "--timeout", str(LINUX_TIMEOUT), *display, "--output", str(output)]
@@ -856,8 +895,11 @@ def proton_arguments(step: Step, load: Path | None = None) -> list[str]:
     if kind == "meteor-reload":
         return ["--mode", "colony-owner-load", "--dlc-mask", "1", "--load-save", str(load),
                 "--frames", "300", "--speed", "3", "--save-colony", "--reload-in-process", "--timeout", "1800"]
+    if kind == "fixture-reload":
+        return fixture_arguments(step, load)
     if kind == "proton-batch":
-        return ["--mode", "colony-owner", "--scenario", step.options["scenario"], "--timeout", str(PROTON_BATCH_TIMEOUT)]
+        return ["--mode", "colony-owner", "--scenario", step.options["scenario"],
+                *step.options.get("arguments", ()), "--timeout", str(PROTON_BATCH_TIMEOUT)]
     if kind == "proton-contact":
         return ["--mode", "colony-owner", "--scenario", "windows-contact", "--quit-from-menu", "--timeout", "1200"]
     if kind == "proton-base-source":
@@ -920,6 +962,63 @@ def batch_checks(scenarios: list[dict], requested: str) -> dict:
         "all_scenario_assertions_passed": bool(scenarios) and all(
             s.get("Checks") and all(check.get("Passed") is True for check in s["Checks"]) for s in scenarios),
     }
+
+
+def fixture_folder(output: Path, platform: str) -> Path:
+    return output / (PROTON_PROFILE if platform == "windows" else LINUX_PROFILE) / VALIDATION
+
+
+def fixture_receipt(output: Path, platform: str) -> dict:
+    """Pin the actual scenario save at source completion, before the next game starts."""
+    save = fixture_folder(output, platform) / "colony-owner.sav"
+    result = read_json(output / "result.json")
+    frame = (result.get("colony_report") or {}).get("ColonySaveFrame")
+    if not save.is_file() or save.is_symlink() or not save.stat().st_size or type(frame) is not int or frame <= 0:
+        raise Refused("Missing completed scenario save")
+    return {"sha256": sha256(save), "frame": frame}
+
+
+def fixture_checks(step: Step, output: Path, receipt: dict, revision: str, files: dict) -> tuple[dict, dict]:
+    """Check the actual saved state twice, including post-load changes to game objects."""
+    folder = fixture_folder(output, step.platform)
+    result = read_json(output / "result.json")
+    first = read_json(folder / "first-load-colony-owner.json")
+    first_report = read_json(folder / "first-load-colony-validation.json")
+    final = read_json(folder / "colony-owner.json")
+    reload = final.get("OwnerMenuReload") or {}
+    saved = output / "input-colony.sav"
+    scenario = step.options["scenario"]
+    checks = {
+        "load_completed": result.get("status") == "passed-colony-owner-load" and result.get("exit_code") == 0
+            and result.get("timed_out") is False and result.get("mod_failure_lines") == [],
+        "clean_source": result.get("source_revision") == revision and result.get("source_dirty") is False,
+        "same_save": (result.get("load_save_fixture") or {}).get("sha256") == receipt["sha256"]
+            and saved.is_file() and sha256(saved) == receipt["sha256"],
+        "same_frame": first_report.get("RestoredFrame") == receipt["frame"]
+            and (result.get("colony_report") or {}).get("RestoredFrame") == receipt["frame"],
+        "verified_menu_reload": all(reload.get(k) is True for k in
+                                     ("Requested", "Verified", "ShutdownObserved", "MainMenuObserved")),
+        "distinct_sessions": all(type(o.get("Session")) is int and o["Session"] > 0 for o in (first, final))
+            and first.get("Session") == reload.get("FirstSession")
+            and final.get("Session") == reload.get("CurrentSession") and first.get("Session") != final.get("Session"),
+        "same_image": bool(re.fullmatch(r"[0-9a-fA-F]{64}", reload.get("FirstRestoredImageSha256") or ""))
+            and reload["FirstRestoredImageSha256"] == reload.get("CurrentRestoredImageSha256"),
+    }
+    if step.platform == "windows":
+        checks.update(proton_owner(result, "passed-colony-owner-load", revision, files))
+    for stage, owner in (("cold", first), ("menu", final)):
+        scenarios = owner.get("Scenarios") or []
+        checks.update({stage + "_" + k: v for k, v in batch_checks(scenarios, scenario).items()})
+        checks[stage + "_advanced"] = owner.get("CompletedFrames", 0) > receipt["frame"]
+        checks[stage + "_healthy"] = (owner.get("State") == 1 and owner.get("Faulted") is False
+                                      and owner.get("Error") == "" and owner.get("SkippedRelaxations") == 0
+                                      and zero_failed_pressure_attempts(owner))
+        # A fresh owner report alone does not prove the fixture ran again.
+        checks[stage + "_live_assertions"] = bool(scenarios) and scenarios[0].get("Session") == owner.get("Session")
+        names = [c.get("Name") for c in scenarios[0].get("Checks") or []] if scenarios else []
+        checks[stage + "_post_load_behavior"] = (len(names) == len(set(names))
+                                                and FIXTURE_ASSERTIONS[scenario].issubset(names))
+    return checks, {"fixture": receipt, "reload": reload, **owner_details(result)}
 
 
 def linux_checks(rc: int, output: Path, requested: str | None = None) -> tuple[dict, dict]:
@@ -1506,9 +1605,24 @@ class Suite:
         log = self.layout.runs / (step.name + ".log")
         if output.exists() or log.exists():
             raise Refused(f"Refusing to reuse run output {output}")
-        if step.platform == "windows":
-            return self.windows(step, package, manifest, output, log)
-        checks, details = self.linux(step, package, manifest, output, log)
+        if step.kind == "fixture-reload":
+            source = self.layout.runs / step.deps[0]
+            receipt = self.records[step.deps[0]]["fixture"]
+            if fixture_receipt(source, step.platform) != receipt:
+                raise Refused("Scenario save changed after the source game exited")
+            save = fixture_folder(source, step.platform) / "colony-owner.sav"
+            command = (windows_command(step, package, output, self.infra, self.layout.source, save)
+                       if step.platform == "windows" else linux_command(step, package, output, self.infra, save))
+            rc = self.game(command, log, clean_env())
+            checks, details = fixture_checks(step, output, receipt, self.revision, manifest["files"])
+            checks.update(harness_pass=rc == 0, source_intact=save.is_file() and sha256(save) == receipt["sha256"])
+            details.update(output=str(output), log=str(log), returncode=rc)
+        elif step.platform == "windows":
+            checks, details = self.windows(step, package, manifest, output, log)
+        else:
+            checks, details = self.linux(step, package, manifest, output, log)
+        if step.options.get("save_fixture") and all(checks.values()):
+            details["fixture"] = fixture_receipt(output, step.platform)
         if step.platform == "moono" and step.kind != "cross-save":
             extra, facts = moono_checks(output, step.options.get("moono_tweaks", MOONO_TWEAKS), step.kind == "refused-guard")
             checks, details = {**checks, **extra}, {**details, **facts}
