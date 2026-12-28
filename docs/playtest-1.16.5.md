@@ -1,8 +1,8 @@
-# Mixed Atmospheres 1.16.5 release candidate
+# Mixed Atmospheres 1.16.5
 
-The private release folder and ZIP use `4e12264`. The Workshop dry run
-verified the folder against the live [1.16.3 release](playtest-1.16.3.md#workshop-verification)
-at `eee8367`. No upload was made. The candidate includes the
+The [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842047795)
+serves `4e12264`. The [verified update](#workshop-verification) replaces
+[1.16.3](playtest-1.16.3.md#workshop-verification) and includes the
 [1.16.4 performance work](playtest-1.16.4.md). Existing colonies keep
 checkpoint format 32. Back up your save and keep the same packs enabled.
 
@@ -94,6 +94,15 @@ had 96.7273 and both others had 94.7273. This reproduces the failure
 without a suit or any oxygen supply. The fixed cutoff assumes the test
 starts at full breath. The submerged check in `hazards` makes the same
 assumption. No gate inputs or bounds changed.
+
+## Workshop verification
+
+Steam published 1.16.5 on 2026-12-28 at 12:23:18 UTC. The uploader and
+a separate `python3 tools/workshop.py status --package` download both
+matched the tested folder file for file. The Workshop ZIP is 48,563,910
+bytes with SHA-256
+`c4ed95defcb67d3a9875bc047857bbc17ccb5fbda80fdd1989f715d8f0b91449`.
+The upload record is in `artifacts/workshop/20261228T122252Z-1.16.5/`.
 
 ## Package and evidence
 
