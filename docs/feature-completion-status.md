@@ -1,5 +1,7 @@
 # Feature completion work
 
+**[Private 1.16.5 release candidate](playtest-1.16.5.md).** Dreckos regrow scales at 50% hydrogen by moles. The Gas Share Sensor picker works again, and the new Liquid Share Sensor and tile readouts show liquid percentages by mass. All 25 new gameplay checks passed on both packaged players. The patch run passed 15/15 steps. The release run passed 189/190. The [Windows suit check](playtest-1.16.5.md#windows-suit-check) assumed the swimmer started at full breath. Three unchanged repeats passed.
+
 **[Private 1.16.4 frame times](playtest-1.16.4.md#frame-times-in-6e8ffdf).** Package `6e8ffdf` passed 18/18 patch steps. Compared with the previous 1.16.4, November 22 gained 4.0% FPS and cut p99 frame time by 9.7%. Spaced Out also improved. Industrial results varied between launches. At 3× the storm advanced faster but lost FPS. The simulation gains over Steam 1.16.3 remain on all three faster saves. The storm still fell short of 1× on normal speed.
 
 **[1.16.3 is live](playtest-1.16.3.md#workshop-verification).** Steam serves `eee8367` with the pool evacuation, pump, filter and duplicate menu fixes. The new UI tab includes all three tile readouts, the list limit and the trace threshold. Both ten-cycle tests passed. The original suite had one failure in 188 steps. The [diagnosis](playtest-1.16.3.md#reservoir-reader-investigation) traced it to a biology tick between two test scenarios.
