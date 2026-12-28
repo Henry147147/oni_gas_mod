@@ -36,6 +36,8 @@ internal static class Program
             ("hover lists every non-trace gas without a top-N limit", HoverAllNonTrace),
             ("hover excludes traces while retaining their warnings and full details", CompactContaminant),
             ("hover uses the shared trace threshold including its exact boundary", HoverTraceBoundary),
+            ("trace gas and liquid remain distinct from pure contents across all layouts", TracePurity),
+            ("1536 mixtures preserve phase shares across 26 orders of magnitude", FractionInvariance),
             ("liquid mass shares exclude gas and agree across views", LiquidShares),
             ("liquid inspection does not invent gas partial pressure", LiquidRows),
             ("compressed liquid shows actual fluid pressure without calling it vacuum", ActualLiquidPressure),
@@ -281,6 +283,91 @@ internal static class Program
             }
         }
         MixtureInspection.SetGasDisplay("C", 0);
+    }
+
+    private static void TracePurity()
+    {
+        var (catalog, model) = Model();
+        var exact = MixtureInspection.ExactReadings;
+        try
+        {
+            var errors = new List<string>();
+            foreach (var layout in new[] { "A", "B", "C" })
+            foreach (var fullPrecision in new[] { true, false })
+            foreach (var gasTrace in new[] { 0.0, 1e-28, 1e-9 })
+            foreach (var liquidTrace in new[] { 0.0, 1e-28, 1e-9 })
+            {
+                MixtureInspection.SetGasDisplay(layout, 1);
+                MixtureInspection.ExactReadings = fullPrecision;
+                var masses = new Dictionary<string, double> { ["oxygen"] = 1, ["water"] = 2 };
+                if (gasTrace != 0) masses.Add("chlorine", gasTrace);
+                if (liquidTrace != 0) masses.Add("brine", liquidTrace);
+                var reading = model.Describe(catalog.CreateInventory(masses, 300), 1);
+                var rows = MixtureInspection.BuildDetailRows(reading, true);
+                var hover = string.Join(" ", MixtureInspection.FormatCompactComposition(reading));
+                var full = MixtureInspection.FormatFullComposition(reading).Split('\n');
+                foreach (var id in new[] { "oxygen", "water" })
+                {
+                    var row = rows.Single(r => r.Key == "Constituent." + id);
+                    var trace = id == "water" ? liquidTrace : gasTrace;
+                    string share = trace == 0 ? "100%" : "<100%";
+                    bool Correct(string text) => text.Contains(share) && (trace != 0 || !text.Contains("<100%"));
+                    var line = full.Single(s => s.StartsWith(id + " · "));
+                    var label = id == "water" && trace == 0 ? "(water)" : id + " " + share;
+                    if (!Correct(row.Text) || !Correct(row.Tooltip) || !Correct(line) || !hover.Contains(label))
+                        errors.Add($"{layout} exact={fullPrecision} gas={gasTrace:R} liquid={liquidTrace:R} {id}: {row.Text} / {hover}");
+                }
+                if (liquidTrace != 0)
+                {
+                    var tiny = rows.Single(r => r.Key == "Constituent.brine");
+                    var percent = hover.Split("brine ")[1].Split('%')[0];
+                    var value = double.Parse(percent, System.Globalization.CultureInfo.InvariantCulture);
+                    Check(Math.Abs(value / (liquidTrace * 100 / (2 + liquidTrace)) - 1) < .001 &&
+                        tiny.Text.Contains(percent + "%") && tiny.Tooltip.Contains(percent + "%"),
+                        "Trace brine lost its share on selection or hover: " + hover);
+                }
+                if (gasTrace != 0)
+                    Check(full.Any(s => s.StartsWith("chlorine · ") && s.Contains("trace")),
+                        "Trace chlorine missing from full composition");
+            }
+            Check(errors.Count == 0, string.Join(Environment.NewLine, errors));
+        }
+        finally { MixtureInspection.ExactReadings = exact; MixtureInspection.SetGasDisplay("C", 0); }
+    }
+
+    private static void FractionInvariance()
+    {
+        var (catalog, model) = Model();
+        var random = new Random(20909);
+        for (var sample = 0; sample < 512; ++sample)
+        {
+            var water = random.Next(1, 1000);
+            var oxygen = random.Next(1, 1000);
+            // Independent integer ratios, gas moles and liquid grams.
+            var mixture = new Dictionary<string, double> {
+                ["oxygen"] = oxygen * .032, ["helium"] = (1000 - oxygen) * .004,
+                ["water"] = water * .001, ["brine"] = (1000 - water) * .001
+            };
+            foreach (var scale in new[] { 1.0, 1e-24, 100.0 })
+            {
+                var scaled = (scale == 1 ? mixture.AsEnumerable() : mixture.Reverse()).ToDictionary(x => x.Key,
+                    x => x.Value * (x.Key is "water" or "brine" ? scale : 1));
+                var reading = model.Describe(catalog.CreateInventory(scaled, 300), 1);
+                Check(reading.Constituents.Count == 4, $"sample {sample} at {scale} lost a constituent");
+                foreach (var row in reading.Constituents)
+                {
+                    var gas = row.MaterialId is "oxygen" or "helium";
+                    var expected = row.MaterialId switch
+                    {
+                        "oxygen" => oxygen, "helium" => 1000 - oxygen,
+                        "water" => water, "brine" => 1000 - water, _ => throw new Exception(row.MaterialId)
+                    };
+                    Check(row.LiquidMassFraction.HasValue != gas && row.GasMoleFraction.HasValue == gas &&
+                        Math.Abs((row.LiquidMassFraction ?? row.GasMoleFraction ?? double.NaN) - expected / 1000d) < 1e-14,
+                        $"sample {sample} {row.MaterialId} at scale {scale} changed shares");
+                }
+            }
+        }
     }
 
     private static void LiquidRows()

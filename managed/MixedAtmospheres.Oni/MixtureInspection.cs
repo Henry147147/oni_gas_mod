@@ -833,13 +833,16 @@ namespace MixedAtmospheres.Oni
             value == 0 && row.MassKg > 0 ? "below numeric range" + unit : Friendly(value) + unit;
         private static string Percent(MixtureConstituentPresentation row)
         {
-            if (ExactReadings || !row.GasMoleFraction.HasValue) return row.MolePercentText;
+            // A trace can survive in the inventory even when the largest
+            // constituent's fraction rounds to exactly one in binary64.
+            if (ExactReadings || !row.GasMoleFraction.HasValue || row.GasMoleFraction.Value == 1) return row.MolePercentText;
             var fraction = row.GasMoleFraction.Value;
             if (fraction == 0 && row.MassKg > 0) return "below numeric range";
             var text = Friendly(fraction * 100);
             return (fraction < 1 && text == "100" ? "<100" : fraction > 0 && text == "0" ? "<0.001" : text) + "%";
         }
         private static string LiquidPercent(MixtureConstituentPresentation row) =>
+            row.LiquidMassFraction == 1 && row.HasOtherConstituentsInPhase ? "<100%" :
             ExactReadings ? MixturePresentationText.Percent(row.LiquidMassFraction!.Value, row.MassKg > 0) :
                 MixtureReadingText.Percent(row.LiquidMassFraction!.Value, SignificantFigures, row.MassKg > 0);
 

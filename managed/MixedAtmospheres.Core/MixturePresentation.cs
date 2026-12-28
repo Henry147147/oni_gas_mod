@@ -61,7 +61,7 @@ namespace MixedAtmospheres.Core
 
     public sealed class MixtureConstituentPresentation
     {
-        private readonly bool otherGasConstituentsPresent;
+        internal bool HasOtherConstituentsInPhase { get; }
         public string MaterialId { get; }
         public string DisplayName { get; }
         public NativeMatterPhase Phase { get; }
@@ -81,19 +81,19 @@ namespace MixedAtmospheres.Core
         /// <summary>This gas is above its own contaminant mole-fraction limit.</summary>
         internal bool ExceedsOwnLimit { get; }
         public string MolePercentText => GasMoleFraction.HasValue ?
-            GasMoleFraction.Value == 1 && otherGasConstituentsPresent ? "<100%" : MixturePresentationText.Percent(GasMoleFraction.Value, true) : "not a gas";
+            GasMoleFraction.Value == 1 && HasOtherConstituentsInPhase ? "<100%" : MixturePresentationText.Percent(GasMoleFraction.Value, true) : "not a gas";
         public string MassTextKg => MixturePresentationText.PositiveNumber(MassKg, true) + " kg";
         public string MolesText => MixturePresentationText.PositiveNumber(Moles, MassKg > 0) + " mol";
         public string PartialPressureText => PartialPressurePa.HasValue ? MixturePresentationText.PositiveNumber(PartialPressurePa.Value, MassKg > 0) + " Pa" : "not a gas";
         internal MixtureConstituentPresentation(string id, string name, NativeMatterPhase phase, double mass,
-            double moles, double? fraction, double? partialPressure, double? limit, bool trace, bool contaminant, bool otherGases,
+            double moles, double? fraction, double? partialPressure, double? limit, bool trace, bool contaminant, bool othersInPhase,
             double? thermodynamicPartialVolume, bool toxic, double? liquidMassFraction)
         {
             MaterialId = id; DisplayName = name; Phase = phase; MassKg = mass; Moles = moles;
             LiquidMassFraction = liquidMassFraction;
             GasMoleFraction = fraction; PartialPressurePa = partialPressure; ContaminantMoleFractionLimit = limit;
             IsTrace = trace; ExceedsOwnLimit = contaminant; IsContaminant = contaminant || toxic;
-            otherGasConstituentsPresent = otherGases;
+            HasOtherConstituentsInPhase = othersInPhase;
             ThermodynamicPartialVolumeCubicMetres = thermodynamicPartialVolume;
         }
     }
@@ -658,8 +658,13 @@ namespace MixedAtmospheres.Core
             var rows = new List<MixtureConstituentPresentation>(data.Values.Length);
             // Sum directly so a trace liquid is not lost to total minus gas.
             double liquidMass = 0;
+            int liquidCount = 0;
             foreach (var value in data.Values)
-                if (value.Definition.Material.Phase == NativeMatterPhase.Liquid) liquidMass += value.MassKg;
+            {
+                if (value.Definition.Material.Phase != NativeMatterPhase.Liquid || value.MassKg <= 0) continue;
+                liquidMass += value.MassKg;
+                ++liquidCount;
+            }
             foreach (var value in data.Values)
             {
                 var resolved = value.Definition; var material = resolved.Material; var isGas = material.Phase == NativeMatterPhase.Gas;
@@ -667,7 +672,8 @@ namespace MixedAtmospheres.Core
                 var toxic = isGas && resolved.IsToxic && value.MassKg > 0 && settings.ToxicLimitReached(data.ToxicMoleFraction, true);
                 rows.Add(new MixtureConstituentPresentation(material.Id, resolved.Style.DisplayName, material.Phase, value.MassKg, value.Moles,
                     isGas ? value.GasFraction : (double?)null, isGas ? value.SuppliedPartialPressure ?? value.GasFraction * data.TotalPressurePa : (double?)null,
-                    limit, isGas && value.GasFraction < options.MeaningfulGasMoleFraction, contaminant, data.GasConstituentCount > 1,
+                    limit, isGas && value.GasFraction < options.MeaningfulGasMoleFraction, contaminant,
+                    isGas ? data.GasConstituentCount > 1 : liquidCount > 1,
                     value.ThermodynamicPartialVolume, toxic,
                     material.Phase == NativeMatterPhase.Liquid && liquidMass > 0 ? value.MassKg / liquidMass : (double?)null));
             }
