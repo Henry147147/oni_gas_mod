@@ -66,6 +66,7 @@ Uploads so far:
 | 2026-12-22 01:39 | 1.16.2 | `e510f5d` | User-authorized [DLC support and mixed-fluid fixes](playtest-1.16.2.md). The uploader and an independent download verified every file. |
 | 2026-12-26 12:34 | 1.16.3 | `eee8367` | User-authorized [pool, pipe, menu and gas display update](playtest-1.16.3.md#workshop-verification). Both the upload check and a second download matched every file. |
 | 2026-12-28 12:23 | 1.16.5 | `4e12264` | User-authorized [Drecko and share sensor update](playtest-1.16.5.md#workshop-verification). The uploader and a separate public download verified every file. |
+| 2026-12-29 14:27 | 1.16.6 | `e83a3ea` | User-authorized [trace percentage correction](playtest-1.16.6.md#workshop-verification). The uploader and an independent download matched the tested package file for file. |
 
 The first four were uploaded by the user with Klei's uploader; this project's
 record does not say how 1.12.2.3 and 1.13.3 were uploaded (1.13.3 went up

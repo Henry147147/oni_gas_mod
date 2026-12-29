@@ -1,9 +1,8 @@
 # Regression coverage after 1.16.5
 
 Revision `d5ef0ac` passed the 32-step patch run and the 207-step release run
-on ONI 766861. These are development results. The [Workshop release](playtest-1.16.5.md)
-remains `4e12264`. The one player-facing change here corrects a displayed
-percentage. Solver arithmetic, save formats and existing gate inputs and bounds
+on ONI 766861. The [1.16.6 Workshop release](playtest-1.16.6.md) includes
+these changes. The one player-facing change corrects a displayed percentage. Solver arithmetic, save formats and existing gate inputs and bounds
 are unchanged.
 
 ## What the audit found
