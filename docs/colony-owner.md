@@ -2354,6 +2354,13 @@ The home asteroid of a Spaced Out! colony is 160 cells wide with the printing po
 | `germs` | Slimelung released with polluted oxygen spreads with the gas. |
 | `puft` | A puft breathes the arena's polluted oxygen out of the owner. |
 | `ranch` | Sheared Dreckos and Glossy Dreckos regrow scales above 50% hydrogen by moles while Mealwood and Bristle Blossom gain maturity, then stop after dilution. |
+| `ranch-cycle` | Change the hydrogen fraction four times. Observe two morphs on wet and dry perches and measure scale regrowth in an open pen. |
+| `share-persistence` | Copy and retarget gas and liquid sensor settings. On both loads, check the restored selections, thresholds and port values, then switch all three outputs by dosing the cells. |
+| `phase-sensors` | Compare eight sensors at trace concentrations, in vacuum and after refill, including unconfigured filters and strict equality at 0% and 100%. |
+| `breathing-matrix` | Verify the contents of eight sealed air samples. Check oxygen and CO₂ pressure and fraction limits, combined toxins and recovery after changing settings. |
+| `breath-recovery` | Rotate three live duplicants through CO₂, water and mixed oxygen. Measure breath loss and recovery for each. |
+| `filter-retarget` | Change gas and liquid filter selections under backpressure. Free each outlet independently and audit all five pipe cells per phase. |
+| `mixed-pipe-disconnected-save` | Save a broken pipe and a removed neighbour. [Load and repair twice](adversarial-testing.md#real-game-coverage), checking the mixture and closed accounts after each repair. |
 | `share-sensors` | Check research and menu entries, select Hydrogen and Water through ONI's side screens, read both output ports, copy settings and change both mixtures. |
 | `liquid-lock` | A flooded passage separates hydrogen and oxygen at balanced pressure. |
 | `critter-air` | Spaced Out! and Aquatic. A Beeta senses CO₂ over a film. Parrotfish evaluate the oxygen mass above a pool even when another gas dominates. |

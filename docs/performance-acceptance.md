@@ -340,16 +340,18 @@ verified the meteor save through frame 101824. For comparison, the completed
 Use `--scenario airflow`, for example, to add the existing batch containing
 airflow on each selected player that has it. Repeat the option for multiple
 affected systems. `plan --tier patch` accepts the same scenario selection.
-Use the quick/release tiers for the complete gameplay and starting-asteroid
-matrix, UI, DLC and long-run coverage. Since 1.13.5 the release tier also
-runs every in-game scenario that the fifteen original batches leave out
-(`LINUX_EXTRA_BATCHES`, steps `linux-x1` onwards: 49 Linux games since
-1.13.9, with [every building, critter, plant and geyser](colony-owner.md#every-building), the
-Spaced Out! ones with that content selected, a chain's scenarios in one game
-in the order they build on each other, a control with the switch its notes
-ask for). Until then no tier ran those 61 scenarios and five had stopped
-passing unnoticed ([what was found](playtest-1.13.5.md#test-harness-repairs));
-60 run now, and `UNTIERED_SCENARIOS` says why the last one does not.
+Selecting a scenario in batch b16 or the disconnected pipe in x53 also
+schedules its matching load step. Each load step checks the saved game in a
+cold process, returns to the menu and repeats the checks in a new session.
+See [regression coverage](adversarial-testing.md) for the cases and commands.
+
+Quick now includes 17 Linux batches. Release adds 57 extra Linux batches,
+including the building, critter, plant and geyser [catalogue](colony-owner.md#every-building),
+the Spaced Out! chains and the individual pack plant checks. The plan test
+accounts for every scenario name. The three exceptions to the Linux batch
+list are documented in `UNTIERED_SCENARIOS`. The earlier coverage audit
+found [five regressions in unscheduled scenarios](playtest-1.13.5.md#test-harness-repairs).
+
 Since 1.13.8 the release tier also runs `linux-resume-refused`: with the mod
 kept off by a stand-in for another mod, the main menu resumes the autosave
 that `linux-one-cycle` wrote on the running game build, and the mod's guard
@@ -425,13 +427,13 @@ and `all`. `--moono PLAYER_DIR` overrides the default player
 `local/moono/release/linux/oni-moono/player` of the main checkout. The suite reads
 `local/` (saves, other mods, the Moono player) from the main checkout also when it runs
 from a worktree. A tier counts as passed (`tier_passed`) only when its steps on all
-three platforms passed. Step counts in 1.15.0:
+three platforms passed. Step counts for [the current plan](adversarial-testing.md), without extra patch scenarios, are shown below.
 
 | Tier | linux | windows | moono | both | all |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | patch | 4 (offline, build, b1, b13) | 2 | 3 (build, b1, b13) | 6 | 8 |
-| quick | 26 | 20 | 26 (build and 25 twins) | 46 | 71 |
-| release | 80 | 20 | 85 (build, 78 twins, 6 Moono-only) | 100 | 184 |
+| quick | 29 | 23 | 29 (build and 28 twins) | 52 | 80 |
+| release | 90 | 23 | 95 (build, 88 twins, 6 Moono-only) | 113 | 207 |
 
 A twin's batch leaves out `mixed-pipe-all-germs`
 (`MOONO_EXCLUDED_SCENARIOS`): the all-identity pipe biology
