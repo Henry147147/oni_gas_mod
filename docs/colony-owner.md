@@ -25,18 +25,22 @@ play.
   may disable it or, when present, adds the development report). In an
   ordinary game only the owner routes native messages; the colony-owner
   scenes use the same routing plus their report counters.
-- **Grid size.** The owner accepts up to 4,096 cells along either axis and
-  1,048,576 cells in total. In the base game these limits apply to the
-  asteroid. In Spaced Out! they apply to the entire cluster grid, including
-  gaps and space reserved for rocket interiors.
+- **Grid size.** The owner uses the asteroid's dimensions in the base game
+  and the whole cluster grid in Spaced Out!, including gaps and space for
+  rocket interiors. There is no fixed side or area cutoff. ONI must be able
+  to address the grid plus its one-cell border with signed 32-bit cell IDs.
+  Available memory and the game's length-prefixed save buffer still limit
+  very large worlds. The solver and file layout are the same at all sizes.
   Check the dimensions after `[Mixed Atmospheres] Cluster layout` in
   `Player.log`. The world cell count on that line excludes the gaps.
   A colony saved while the owner was inactive keeps ONI's fluids on reload.
   For example, on build 766861 with all five packs and
   [Expanded Outer Worlds](https://steamcommunity.com/sharedfiles/filedetails/?id=3858509739)
   0.1.8, `SNDST-C-147147-0-V9-B7ASTARF8` places all five replacements in a
-  1,462 × 320 grid. Its 467,840 cells fit the existing area limit, but
-  version 1.16.6 refused the width above 1,024.
+  1,462 × 320 grid. Version 1.16.6 refused its width above 1,024.
+  The standalone native check `ma_oni_colony_tests --expanded-cluster-only`
+  advances and reloads a 65,537 × 17 grid with all cells in the activity
+  census. This also crosses the old million-cell solver limit.
 - **Notices.** The player is told when the owner does not take a new colony
   (unsupported geometry or gameplay packs, or a failed start), when a loaded colony
   was saved without the mod (it keeps ONI's fluids) and when the owner faults

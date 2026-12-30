@@ -30,6 +30,12 @@ struct MacGrid {
     std::vector<std::uint8_t> closed_x{}, closed_y{};
     [[nodiscard]] std::size_t x_width() const { return width + (periodic_x ? 0 : 1); }
     [[nodiscard]] std::size_t y_height() const { return height + (periodic_y ? 0 : 1); }
+    // Face tables reserve UINT32_MAX for a missing neighbour. Check both
+    // staggered shapes, which also bound the cell count. Guard the +1 first.
+    [[nodiscard]] bool indexable() const {
+        return width && height && width <= UINT32_MAX && height <= UINT32_MAX &&
+            x_width() <= UINT32_MAX / height && y_height() <= UINT32_MAX / width;
+    }
     [[nodiscard]] std::size_t x_face(std::size_t x, std::size_t y) const { return x + y * x_width(); }
     [[nodiscard]] std::size_t y_face(std::size_t x, std::size_t y) const { return x + y * width; }
     [[nodiscard]] double volume_m3() const { return spacing_m * spacing_m * depth_m; }

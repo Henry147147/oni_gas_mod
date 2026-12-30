@@ -689,9 +689,8 @@ void validate(const MAOniColonyConfig& c) {
     require(!(c.flags&MA_ONI_COLONY_GAME_SURFACE) || (c.flags&MA_ONI_COLONY_GAME_KERNEL), "Game surface profile needs the game kernel");
     require(!(c.flags&MA_ONI_COLONY_GAME_ACTIVITY) || (c.flags&(MA_ONI_COLONY_GAME_KERNEL|MA_ONI_COLONY_GAME_SURFACE))==(MA_ONI_COLONY_GAME_KERNEL|MA_ONI_COLONY_GAME_SURFACE),"Activity profile needs the game surface kernel");
     require((c.flags&(MA_ONI_COLONY_GAME_FLOOR|MA_ONI_COLONY_GAME_KERNEL))!=(MA_ONI_COLONY_GAME_FLOOR|MA_ONI_COLONY_GAME_KERNEL),"Colony game profiles are exclusive");
-    require(c.grid_width >= 3 && c.grid_height >= 3 && c.grid_width <= 65535 && c.grid_height <= 65535, "Invalid colony grid");
-    require(c.width >= 2 && c.height >= 2 && c.width <= MA_ONI_COLONY_MAXIMUM_SIDE && c.height <= MA_ONI_COLONY_MAXIMUM_SIDE &&
-        static_cast<std::uint64_t>(c.width) * c.height <= MA_ONI_COLONY_MAXIMUM_CELLS, "Colony rectangle is outside its size bounds");
+    require(valid_grid_size(c.grid_width, c.grid_height), "Invalid or unaddressable padded colony grid");
+    require(c.width >= 2 && c.height >= 2, "Colony rectangle is too small");
     require(static_cast<std::uint64_t>(c.offset_x) + c.width <= c.grid_width && static_cast<std::uint64_t>(c.offset_y) + c.height <= c.grid_height,
         "Colony rectangle leaves the grid");
     require(std::isfinite(c.gravity_m_per_s2) && c.gravity_m_per_s2 >= 0 && c.gravity_m_per_s2 <= 100, "Invalid colony gravity");
@@ -2526,7 +2525,7 @@ std::uint64_t queue_activity(std::uint64_t expected,double seconds,std::span<con
     require(activity_owner.load(std::memory_order_acquire),"Activity census needs an activity colony");
     require(std::isfinite(seconds) && seconds>=0 && seconds<=1,"Invalid activity census timestep");
     const auto cells=[](auto values) {
-        require(values.size()<=1u<<20,"Too many activity cells");
+        require(values.size()<=std::max<std::size_t>(owned_count, 1u<<20),"Too many activity cells");
         std::vector<std::uint32_t> out(values.begin(),values.end());
         for(const auto cell:out)(void)rect_index(geometry,cell);
         std::sort(out.begin(),out.end());out.erase(std::unique(out.begin(),out.end()),out.end());return out;
@@ -2599,7 +2598,7 @@ void queue_germs(std::span<const MAOniColonyGermEdit> edits) {
 }
 void set_radiation(std::span<const std::uint32_t> cells, std::span<const float> rads) {
     require(active(), "No colony owner is active");
-    require(cells.size() == rads.size() && cells.size() <= 1u << 22, "Invalid colony radiation field");
+    require(cells.size() == rads.size() && cells.size() <= owned_count, "Invalid colony radiation field");
     std::vector<float> field;
     if (!cells.empty()) field.assign(static_cast<std::size_t>(geometry.width) * geometry.height, 0.0f);
     for (std::size_t k = 0; k < cells.size(); ++k) {
@@ -2788,7 +2787,7 @@ void set_space_cells(std::span<const std::uint32_t> cells,bool space) {
     wait();
     std::lock_guard lock(lifecycle);
     require(active() && session && session->status.state==1,"A healthy colony owner is required for cluster boundaries");
-    require(!cells.empty() && cells.size()<=MA_ONI_COLONY_MAXIMUM_CELLS,"Invalid cluster boundary cell count");
+    require(!cells.empty() && cells.size()<=owned_count,"Invalid cluster boundary cell count");
     for(const auto cell:cells)(void)rect_index(session->config,cell);
     for(const auto cell:cells)session->space[rect_index(session->config,cell)]=space?1:0;
     if(activity_owner.load(std::memory_order_acquire)){std::lock_guard q(inputs);native_activity_touches.insert(native_activity_touches.end(),cells.begin(),cells.end());}
@@ -6021,7 +6020,8 @@ void restore(const MAOniColonyConfig& config, std::span<const MAOniColonyMateria
     next->conservative_liquid_boundary=version>=12;
     require(!next->conservative_liquid_boundary || (config.flags&MA_ONI_COLONY_GAME_KERNEL),
         "Conservative liquid boundaries need a game owner");
-    const auto cells = r.u32(); require(cells == static_cast<std::size_t>(config.width) * config.height, "Colony checkpoint space mask differs");
+    const auto cells = r.u32(); require(cells == static_cast<std::size_t>(config.width) * config.height &&
+        cells <= (r.bytes.size() - r.at) / 2, "Colony checkpoint space mask differs");
     next->space.resize(cells); r.raw(next->space.data(), cells);
     require(r.u32() == cells, "Colony checkpoint blocking mask differs"); next->blocking.resize(cells); r.raw(next->blocking.data(), cells);
     require(!next->conservative_liquid_boundary ||

@@ -14,10 +14,8 @@ extern "C" {
  * owner's solver thread and returns; the frame's result publishes when that
  * step completes. */
 #define MA_ONI_COLONY_ABI_VERSION 1U
-/* Spaced Out! packs the asteroids into one often-wide rectangle. Allow the
- * importer's full side length while bounding storage by the total area. */
-#define MA_ONI_COLONY_MAXIMUM_SIDE 4096U
-#define MA_ONI_COLONY_MAXIMUM_CELLS 1048576U
+/* The public grid plus ONI's one-cell border must fit signed cell indices.
+ * The owned rectangle and per-cell buffers are checked against that grid. */
 #define MA_ONI_COLONY_PHYSICS_CONDUCTION 1U
 /* The saved base-game accuracy-floor profile (docs/base-game-floor.md), with
  * its booked trace sink. New colonies only; a restored colony keeps the

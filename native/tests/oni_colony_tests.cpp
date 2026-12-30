@@ -17,6 +17,8 @@
 #include <cstdlib>
 #include "../src/oni_sha256.hpp"
 #include "mixed_atmospheres/mac_kernel.hpp"
+#include "mixed_atmospheres/mac_transport.hpp"
+#include <numeric>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -2842,7 +2844,7 @@ void input_flush_control() {
     require(refused,"Input flushing admitted an absent owner");
     std::cout<<"PASS lifecycle input flush: all constituents, germs, deferred heat, durable receipts, same-frame cache, no time/flow/sink, cold reencoding\n";
 }
-void expanded_cluster_control() {
+void expanded_cluster_control(bool full = false) {
     using namespace ma::oni::colony;
     MAOniColonyConfig cfg{};
     cfg.struct_size = sizeof(cfg); cfg.abi_version = MA_ONI_COLONY_ABI_VERSION;
@@ -2854,9 +2856,10 @@ void expanded_cluster_control() {
         cfg.grid_height = cfg.height = height;
     };
     // Two isolated pockets at opposite corners of a long, mostly unused grid.
-    // Exercise both axes without needing a million-cell fixture.
-    for (const bool wide : {true, false}) {
-        dimensions(wide ? 4096u : 3u, wide ? 3u : 4096u);
+    // The standalone full run crosses the former per-axis, area and census
+    // limits together. Keep the ordinary suite small on both platforms.
+    const auto exercise = [&](std::uint32_t width, std::uint32_t height) {
+        dimensions(width, height);
         const auto last = cfg.width * cfg.height - 1;
         std::vector<MAOniColonyCell> cells(last + 1);
         cells.front() = {oxygen, MA_ONI_COLONY_FLUID, 1, 300, 0, 0};
@@ -2866,7 +2869,9 @@ void expanded_cluster_control() {
         mask.front() = mask.back() = 1;
         set_world_mask(mask);
         const std::array actors{last};
-        (void)queue_activity(status().session, .2f, actors, {});
+        std::vector<std::uint32_t> touched(full ? cells.size() : 0);
+        std::iota(touched.begin(), touched.end(), 0u);
+        (void)queue_activity(status().session, .2f, actors, touched);
         advance(1, .2f, 2); wait();
         require(status().state == 1 && status().completed_frames == 1, "Expanded grid did not advance");
         const auto image = checkpoint();
@@ -2878,20 +2883,31 @@ void expanded_cluster_control() {
         require(composition(last, &id, &mass, 1) == 1 && id == oxygen && mass == 2,
             "Lost the far corner of the expanded grid");
         stop();
-    }
-    // Reject geometry before reading the inventory, including rectangles
-    // that fit on both axes but exceed the independent cell budget.
-    const auto refused = [&](std::uint32_t width, std::uint32_t height) {
-        dimensions(width, height);
+    };
+    if (full) exercise(65537, 17);
+    else { exercise(4097, 3); exercise(3, 8193); }
+
+    // Exercise admission without allocating giant grids. An empty inventory
+    // should reach the coverage check only for an addressable rectangle.
+    const auto rejected_by = [&](const char* reason) {
         try { start(cfg, mats, {}, 1); }
-        catch (const std::invalid_argument& e) {
-            return std::strstr(e.what(), "size bounds") != nullptr;
-        }
+        catch (const std::invalid_argument& e) { return std::strstr(e.what(), reason) != nullptr; }
         return false;
     };
-    require(refused(4097, 3) && refused(3, 4097) && refused(2048, 513),
-        "Expanded grid bypassed the side or total cell limit");
-    std::cout << "PASS expanded clusters: both axes, far corner, exact reload and cell budget\n";
+    dimensions(65537, 17);
+    require(rejected_by("inventory"), "Valid expanded rectangle rejected");
+    dimensions(46340, 46340); // public cells fit int32, padded cells do not
+    require(rejected_by("padded colony grid"), "Padded grid overflow accepted");
+    dimensions(UINT32_MAX, UINT32_MAX);
+    require(rejected_by("padded colony grid"), "Wrapped grid accepted");
+    dimensions(4097, 3); cfg.offset_x = UINT32_MAX;
+    require(rejected_by("leaves the grid"), "Wrapped rectangle offset accepted");
+    ma::experimental::MacGrid grid;
+    grid.width = 65537; grid.height = 65535; // cells fit uint32, faces do not
+    require(!grid.indexable(), "Wrapped MAC face table accepted");
+    grid.width = SIZE_MAX; grid.height = 2;
+    require(!grid.indexable(), "Overflowing MAC dimensions accepted");
+    std::cout << "PASS expanded clusters: far corner, exact reload and index bounds\n";
 }
 void cluster_boundary_control() {
     using namespace ma::oni::colony;
@@ -3004,6 +3020,7 @@ int main(int argc, char** argv) {
         if (argc == 2 && std::strcmp(argv[1], "--activity-only") == 0) {activity_owner_control();return 0;}
         if (argc == 2 && std::strcmp(argv[1], "--passives-only") == 0) {passive_observation_control();return 0;}
         if (argc == 2 && std::strcmp(argv[1], "--biology-only") == 0) {world_biology_control();unplaced_output_control();return 0;}
+        if (argc == 2 && std::strcmp(argv[1], "--expanded-cluster-only") == 0) {expanded_cluster_control(true);return 0;}
         if (argc == 2 && std::strcmp(argv[1], "--cluster-boundaries-only") == 0) {cluster_boundary_control();expanded_cluster_control();return 0;}
         if (argc == 2 && std::strcmp(argv[1], "--input-flush-only") == 0) {input_flush_control();return 0;}
         if (argc == 2 && std::strcmp(argv[1], "--retirement-only") == 0) {retirement_control();return 0;}

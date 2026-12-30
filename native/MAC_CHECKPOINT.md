@@ -26,8 +26,9 @@ format change and complete continuation controls (`mac_checkpoint.cpp`).
 ## Wire format
 
 All integers are little-endian; floating values are finite IEEE binary64 values
-stored by their bits. Counts are unsigned 32-bit values. The image is bounded to
-1 GiB and consists of:
+stored by their bits. Counts are unsigned 32-bit values. The image must fit the signed
+32-bit length used by ONI. In a colony save the native simulation, owner
+metadata and other sections share that space with the image. It consists of:
 
 1. Eight-byte `MACCLS01` family signature, unsigned 32-bit version (2; 3 when
    reference-kernel viscosity is enabled; 4 for the retired interval kernel; 5 with gas

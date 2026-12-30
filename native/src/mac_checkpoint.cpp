@@ -10,7 +10,8 @@
 
 namespace ma::experimental {
 namespace {
-constexpr std::size_t maximum_bytes=1024ULL*1024*1024;
+// ONI length-prefixes the save containing this image with a signed int32.
+constexpr std::size_t maximum_bytes=INT32_MAX;
 constexpr std::string_view magic="MACCLS01";
 // Version history: 2 reference kernel; 3 adds viscosity; 4 interval kernel
 // (diffusion disabled); 5 diffusion with kernels 0/1; 6 production kernel 2

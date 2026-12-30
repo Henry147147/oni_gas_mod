@@ -21,7 +21,10 @@ namespace MixedAtmospheres.Oni
         // (docs/material-catalogue.md#molecular-masses-014-2026-11-11).
         internal const int CurrentMaterialModel = 4;
         internal const int CatalogHashBytes = 32;
-        internal const int MaximumPayloadBytes = 640 * 1024 * 1024;
+        // The simulation is a single byte array with an Int32 length prefix.
+        // Use the byte-array ceiling on the supported runtimes. Allocate only
+        // the actual payload, including when it exceeds the old 640 MiB limit.
+        internal const int MaximumPayloadBytes = 0x7FFFFFC7;
         private const int HeaderBytes = 76;
         private const int ChecksumBytes = 32;
         private readonly byte[] bytes;
@@ -131,6 +134,9 @@ namespace MixedAtmospheres.Oni
             var length = reader.ReadInt32();
             if (length < HeaderBytes + ChecksumBytes || length > MaximumPayloadBytes)
                 throw new InvalidDataException("Invalid colony-save length prefix.");
+            var stream = reader.BaseStream;
+            if (stream.CanSeek && length > stream.Length - stream.Position)
+                throw new EndOfStreamException("Incomplete colony-save container.");
             var data = reader.ReadBytes(length);
             if (data.Length != length) throw new EndOfStreamException("Incomplete colony-save container.");
             return Parse(data, expectedOniBuild, expectedMaterialModelVersion, expectedMaterialCatalogHash);

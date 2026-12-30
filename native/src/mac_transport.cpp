@@ -50,7 +50,7 @@ struct Geometry {
     const MacGrid& g;
     std::vector<Neighbors> x, y;
     explicit Geometry(const MacGrid& grid) : g(grid) {
-        require(g.width > 0 && g.height > 0 && g.width <= 1000000 && g.height <= 1000000 / g.width &&
+        require(g.indexable() &&
             (!g.periodic_x || g.width > 1) && (!g.periodic_y || g.height > 1), "Invalid MAC dimensions/periodic topology");
         require_finite(g.spacing_m, "MAC spacing"); require_finite(g.depth_m, "MAC depth");
         require(g.spacing_m > 0 && g.depth_m > 0 && std::isfinite(g.volume_m3()) && g.volume_m3() > 0 &&

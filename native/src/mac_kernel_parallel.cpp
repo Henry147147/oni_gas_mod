@@ -22,7 +22,7 @@ Grid::Grid(const MacGrid& mg)
     : W(mg.width), H(mg.height), N(mg.width * mg.height), XW(mg.x_width()), YH(mg.y_height()),
       NX(mg.x_width() * mg.height), NY(mg.width * mg.y_height()), px(mg.periodic_x), py(mg.periodic_y),
       h(mg.spacing_m), depth(mg.depth_m), V(mg.volume_m3()), A(mg.spacing_m * mg.depth_m), wall(mg.walls) {
-    require(W > 0 && H > 0 && N <= 1000000 && wall.size() == N && (!px || W > 1) && (!py || H > 1),
+    require(mg.indexable() && wall.size() == N && (!px || W > 1) && (!py || H > 1),
         "Invalid production kernel grid");
     require(std::isfinite(V) && V > 0 && std::isfinite(A) && A > 0, "Invalid production kernel cell geometry");
     const auto fluid = [&](std::size_t c) { return wall[c] ? none : static_cast<Index>(c); };

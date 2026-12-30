@@ -174,7 +174,7 @@ MultigridLevel coarsen(MultigridLevel& fine, const MacGrid& grid) {
 }
 }
 PressureMultigridTopology::PressureMultigridTopology(const MacGrid& grid) : grid_(grid) {
-    require(grid.width > 0 && grid.height > 0 && grid.width <= 1000000 / grid.height && grid.walls.size() == grid.width * grid.height &&
+    require(grid.indexable() && grid.walls.size() == grid.width * grid.height &&
         (!grid.periodic_x || grid.width > 1) && (!grid.periodic_y || grid.height > 1), "Invalid multigrid grid");
     for (auto wall : grid.walls) require(wall <= 1, "Invalid multigrid wall");
     levels_.reserve(24); MultigridLevel fine; std::vector<std::size_t> local(grid.walls.size(), none);

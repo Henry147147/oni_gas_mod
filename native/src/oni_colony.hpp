@@ -11,6 +11,11 @@
 
 namespace ma::experimental { class MacClosedWorld; }
 namespace ma::oni::colony {
+// Native messages address the padded grid with signed 32-bit cell IDs.
+// Widen before adding the border and divide so even UINT32_MAX inputs are safe.
+[[nodiscard]] constexpr bool valid_grid_size(std::uint32_t width, std::uint32_t height) {
+    return width >= 3 && height >= 3 && width + 2ULL <= INT32_MAX / (height + 2ULL);
+}
 void start(const MAOniColonyConfig&, std::span<const MAOniColonyMaterial>, std::span<const MAOniColonyCell>, std::uint64_t thread);
 void restore(const MAOniColonyConfig&, std::span<const MAOniColonyMaterial>, std::span<const std::uint8_t>, std::uint64_t thread);
 void stop() noexcept;

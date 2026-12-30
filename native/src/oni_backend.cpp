@@ -1138,7 +1138,8 @@ void colony_admitted(const MAOniColonyConfig* config,MAOniColonyStatus* output) 
     if (!sim || !data) throw Failure(MA_ONI_BUSY,"Initialize the native simulator before the colony owner");
     std::array<std::int32_t,2> dimensions{};
     std::memcpy(dimensions.data(),reinterpret_cast<const void*>(data),sizeof(dimensions));
-    if (config->grid_width>65535 || config->grid_height>65535 || dimensions[0]!=static_cast<std::int32_t>(config->grid_width+2) ||
+    if (!ma::oni::colony::valid_grid_size(config->grid_width,config->grid_height) ||
+        dimensions[0]!=static_cast<std::int32_t>(config->grid_width+2) ||
         dimensions[1]!=static_cast<std::int32_t>(config->grid_height+2))
         throw Failure(MA_ONI_INCOMPATIBLE,"Native padded dimensions disagree with the colony grid");
 }
@@ -1246,7 +1247,7 @@ std::uint32_t ma_oni_colony_activity_version() { return 1; }
 MAOniResult ma_oni_colony_queue_activity(std::uint64_t session,double seconds,
     const std::uint32_t* actors,std::uint32_t actor_count,const std::uint32_t* touched,std::uint32_t touched_count,std::uint64_t* sequence) {
     return boundary([&] {
-        if(!sequence || (actor_count && !actors) || (touched_count && !touched) || actor_count>1000000 || touched_count>1000000)
+        if(!sequence || (actor_count && !actors) || (touched_count && !touched))
             throw Failure(MA_ONI_INVALID_ARGUMENT,"Invalid colony activity buffers");
         try { *sequence=ma::oni::colony::queue_activity(session,seconds,std::span(actors,actor_count),std::span(touched,touched_count)); }
         catch(const std::invalid_argument& error) { throw Failure(MA_ONI_INVALID_ARGUMENT,error.what()); }
@@ -1292,7 +1293,7 @@ MAOniResult ma_oni_colony_sample_activity(std::uint64_t session,std::uint64_t fr
 std::uint32_t ma_oni_colony_world_mask_version() {return 2;} // 2: mask value 2 (an open cell released after restore)
 MAOniResult ma_oni_colony_set_world_mask(const std::uint8_t* membership,std::uint32_t count) {
     return boundary([&] {
-        if(!membership || !count || count>MA_ONI_COLONY_MAXIMUM_CELLS)
+        if(!membership || !count)
             throw Failure(MA_ONI_INVALID_ARGUMENT,"Invalid world membership mask");
         try {ma::oni::colony::set_world_mask(std::span(membership,count));}
         catch(const std::invalid_argument& error){throw Failure(MA_ONI_INVALID_ARGUMENT,error.what());}
@@ -1300,7 +1301,7 @@ MAOniResult ma_oni_colony_set_world_mask(const std::uint8_t* membership,std::uin
 }
 MAOniResult ma_oni_colony_set_vent_cells(const std::uint32_t* cells,std::uint32_t count) {
     return boundary([&] {
-        if((count && !cells) || count>MA_ONI_COLONY_MAXIMUM_CELLS)
+        if(count && !cells)
             throw Failure(MA_ONI_INVALID_ARGUMENT,"Invalid space exposure cells");
         try {ma::oni::colony::set_vent_cells(std::span(cells,count));}
         catch(const std::invalid_argument& error){throw Failure(MA_ONI_INVALID_ARGUMENT,error.what());}
