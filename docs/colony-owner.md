@@ -25,6 +25,18 @@ play.
   may disable it or, when present, adds the development report). In an
   ordinary game only the owner routes native messages; the colony-owner
   scenes use the same routing plus their report counters.
+- **Grid size.** The owner accepts up to 4,096 cells along either axis and
+  1,048,576 cells in total. In the base game these limits apply to the
+  asteroid. In Spaced Out! they apply to the entire cluster grid, including
+  gaps and space reserved for rocket interiors.
+  Check the dimensions after `[Mixed Atmospheres] Cluster layout` in
+  `Player.log`. The world cell count on that line excludes the gaps.
+  A colony saved while the owner was inactive keeps ONI's fluids on reload.
+  For example, on build 766861 with all five packs and
+  [Expanded Outer Worlds](https://steamcommunity.com/sharedfiles/filedetails/?id=3858509739)
+  0.1.8, `SNDST-C-147147-0-V9-B7ASTARF8` places all five replacements in a
+  1,462 × 320 grid. Its 467,840 cells fit the existing area limit, but
+  version 1.16.6 refused the width above 1,024.
 - **Notices.** The player is told when the owner does not take a new colony
   (unsupported geometry or gameplay packs, or a failed start), when a loaded colony
   was saved without the mod (it keeps ONI's fluids) and when the owner faults

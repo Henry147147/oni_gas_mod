@@ -2842,6 +2842,57 @@ void input_flush_control() {
     require(refused,"Input flushing admitted an absent owner");
     std::cout<<"PASS lifecycle input flush: all constituents, germs, deferred heat, durable receipts, same-frame cache, no time/flow/sink, cold reencoding\n";
 }
+void expanded_cluster_control() {
+    using namespace ma::oni::colony;
+    MAOniColonyConfig cfg{};
+    cfg.struct_size = sizeof(cfg); cfg.abi_version = MA_ONI_COLONY_ABI_VERSION;
+    cfg.flags = MA_ONI_COLONY_GAME_KERNEL | MA_ONI_COLONY_GAME_SURFACE | MA_ONI_COLONY_GAME_ACTIVITY;
+    cfg.vacuum_index = vacuum; cfg.maximum_timestep_s = .1;
+    const std::array mats{material("Oxygen", 11, oxygen, true, .032, 1005)};
+    const auto dimensions = [&](std::uint32_t width, std::uint32_t height) {
+        cfg.grid_width = cfg.width = width;
+        cfg.grid_height = cfg.height = height;
+    };
+    // Two isolated pockets at opposite corners of a long, mostly unused grid.
+    // Exercise both axes without needing a million-cell fixture.
+    for (const bool wide : {true, false}) {
+        dimensions(wide ? 4096u : 3u, wide ? 3u : 4096u);
+        const auto last = cfg.width * cfg.height - 1;
+        std::vector<MAOniColonyCell> cells(last + 1);
+        cells.front() = {oxygen, MA_ONI_COLONY_FLUID, 1, 300, 0, 0};
+        cells.back() = {oxygen, MA_ONI_COLONY_FLUID, 2, 300, 0, 0};
+        start(cfg, mats, cells, 1);
+        std::vector<std::uint8_t> mask(cells.size());
+        mask.front() = mask.back() = 1;
+        set_world_mask(mask);
+        const std::array actors{last};
+        (void)queue_activity(status().session, .2f, actors, {});
+        advance(1, .2f, 2); wait();
+        require(status().state == 1 && status().completed_frames == 1, "Expanded grid did not advance");
+        const auto image = checkpoint();
+        stop();
+        restore(cfg, mats, image, 1);
+        set_world_mask(mask);
+        require(checkpoint() == image, "Expanded grid changed on reload");
+        std::uint32_t id{}; double mass{};
+        require(composition(last, &id, &mass, 1) == 1 && id == oxygen && mass == 2,
+            "Lost the far corner of the expanded grid");
+        stop();
+    }
+    // Reject geometry before reading the inventory, including rectangles
+    // that fit on both axes but exceed the independent cell budget.
+    const auto refused = [&](std::uint32_t width, std::uint32_t height) {
+        dimensions(width, height);
+        try { start(cfg, mats, {}, 1); }
+        catch (const std::invalid_argument& e) {
+            return std::strstr(e.what(), "size bounds") != nullptr;
+        }
+        return false;
+    };
+    require(refused(4097, 3) && refused(3, 4097) && refused(2048, 513),
+        "Expanded grid bypassed the side or total cell limit");
+    std::cout << "PASS expanded clusters: both axes, far corner, exact reload and cell budget\n";
+}
 void cluster_boundary_control() {
     using namespace ma::oni::colony;
     MAOniColonyConfig cfg{};cfg.struct_size=sizeof(cfg);cfg.abi_version=1;
@@ -2953,7 +3004,7 @@ int main(int argc, char** argv) {
         if (argc == 2 && std::strcmp(argv[1], "--activity-only") == 0) {activity_owner_control();return 0;}
         if (argc == 2 && std::strcmp(argv[1], "--passives-only") == 0) {passive_observation_control();return 0;}
         if (argc == 2 && std::strcmp(argv[1], "--biology-only") == 0) {world_biology_control();unplaced_output_control();return 0;}
-        if (argc == 2 && std::strcmp(argv[1], "--cluster-boundaries-only") == 0) {cluster_boundary_control();return 0;}
+        if (argc == 2 && std::strcmp(argv[1], "--cluster-boundaries-only") == 0) {cluster_boundary_control();expanded_cluster_control();return 0;}
         if (argc == 2 && std::strcmp(argv[1], "--input-flush-only") == 0) {input_flush_control();return 0;}
         if (argc == 2 && std::strcmp(argv[1], "--retirement-only") == 0) {retirement_control();return 0;}
         if (argc == 2 && std::strcmp(argv[1], "--quiet-game-cell-only") == 0) {quiet_game_cell_control();return 0;}
@@ -3007,6 +3058,7 @@ int main(int argc, char** argv) {
         passive_observation_control();
         world_biology_control();
         cluster_boundary_control();
+        expanded_cluster_control();
         input_flush_control();
         retirement_control();
         unplaced_output_control();

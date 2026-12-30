@@ -1,5 +1,6 @@
 #include "oni_colony_import.hpp"
 #include "mixed_atmospheres/mac_phase_change.hpp"
+#include "mixed_atmospheres/oni_colony.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -46,7 +47,8 @@ struct Grid {
 ImportResult settle_import(const Catalogue& catalogue, std::size_t width, std::size_t height,
     std::span<const ImportCell> input, double gravity) {
     const auto& registry = catalogue.registry;
-    require(width >= 1 && height >= 1 && width <= 4096 && height <= 4096 && input.size() == width * height, "Invalid import geometry");
+    require(width >= 1 && height >= 1 && width <= MA_ONI_COLONY_MAXIMUM_SIDE && height <= MA_ONI_COLONY_MAXIMUM_SIDE &&
+        input.size() == width * height, "Invalid import geometry");
     require(std::isfinite(gravity) && gravity >= 0, "Invalid import gravity");
     const auto N = input.size(); const Grid g{width, height};
     std::vector<Gas> gas(N); std::vector<Liquid> liquid(N);
