@@ -173,7 +173,8 @@ class ReleaseAssemblyTests(unittest.TestCase):
             for notice in RELEASE.MINGW_NOTICES:
                 self.assertIn("third-party/licenses/" + notice, files)
             readme = (output / "README.txt").read_text()
-            for text in ("64-bit Windows or 64-bit Linux", "Spaced Out!", "cannot be", "mods/config/MixedAtmospheres", "Player.log"):
+            for text in ("64-bit Windows or 64-bit Linux", "Spaced Out!", "cannot be", "mods/config/MixedAtmospheres", "Player.log",
+                         "load an existing ONI save", "Choose Enable", "Keep ONI physics", "save under a new name", "autosaves"):
                 self.assertIn(text, readme)
             for name, digest in manifest["files"].items():
                 self.assertEqual(hashlib.sha256((output / name).read_bytes()).hexdigest(), digest)

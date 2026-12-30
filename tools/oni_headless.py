@@ -801,6 +801,17 @@ def classify(mode: str, log: str, probe: dict | None, report: dict | None, timed
     return "passed-" + mode, 0
 
 
+def vanilla_choice_passed(choice: str, report: dict | None, owner: dict | None) -> bool:
+    """An import must start a fresh owner. Keeping ONI must leave it absent."""
+    if not report or report.get("VanillaChoice") != choice or report.get("Stage") != "completed":
+        return False
+    if choice == "keep":
+        return owner is None
+    return (choice == "enable" and isinstance(owner, dict) and owner.get("StartingAir") is None
+            and owner.get("RestoredOwner") is None and isinstance(owner.get("PipeSave"), dict)
+            and owner["PipeSave"].get("Active") is True and owner["PipeSave"].get("AuditClosed") is True)
+
+
 def unsupported_mode(mode: str, platform: str | None = None) -> str | None:
     if mode == "native-carbon-particle-domain":
         return ("native-carbon-particle-domain uses a retired sealed nitrogen fixture; "
@@ -1197,6 +1208,7 @@ def colony_configuration(args, name: str, load_fixture: Path | None, inspection_
         **({"Mixing": args.mixing} if isinstance(getattr(args, "mixing", None), str) else {}),
         **({"OverwriteSave": True} if getattr(args, "overwrite_save", False) is True else {}),
         **({"VanillaLoad": True} if getattr(args, "vanilla_load", False) is True else {}),
+        **({"VanillaChoice": args.vanilla_choice} if isinstance(getattr(args, "vanilla_choice", None), str) else {}),
         **({"Speed": args.speed} if isinstance(getattr(args, "speed", None), int) else {}),
         **({"Floor": args.floor} if isinstance(getattr(args, "floor", None), str) else {}),
         **({"DlcMask": args.dlc_mask} if getattr(args, "dlc_mask", None) is not None else {}),
@@ -1571,6 +1583,9 @@ def playtest(args, state: Path, session: dict) -> int:
             if stopped_for_limit or args.mode in ("colony-owner", "colony-owner-load"):
                 try: final_owner_report = read_json(colony_file.parent / "colony-owner.json")
                 except (OSError, ValueError): pass
+            choice = getattr(args, "vanilla_choice", None)
+            if code == 0 and isinstance(choice, str) and not vanilla_choice_passed(choice, report, final_owner_report):
+                status, code = "failed-vanilla-choice", 2
             if stopped_for_limit:
                 if final_owner_report.get("Error") or final_owner_report.get("State", 1) != 1:
                     status, code = "failed-diagnostic-owner-state", 2
@@ -1781,11 +1796,12 @@ def main() -> int:
     play.add_argument("--reload-in-process", action="store_true", help="Return through the main menu and load again in the same Unity process; requires initial autosave control")
     play.add_argument("--load-save", type=Path, help="Completed private colony save for native-load-domain")
     play.add_argument("--vanilla-load", action="store_true", help="colony-owner-load: hand the save to ONI's own loader, which must refuse it")
+    play.add_argument("--vanilla-choice", choices=("enable", "keep"), help="Exercise the import dialog on an ordinary ONI save")
     play.add_argument("--overwrite-save", action="store_true", help="colony-owner --save-colony: save halfway and again at the end to the same file")
     play.add_argument("--story-traits", type=world_code, metavar="CODE",
-                      help="colony-owner only: pin the story-trait code (4th world-coordinate field, e.g. V9) so timing runs compare one world")
+                      help="colony-owner or colony-vanilla: pin the story-trait code (4th world-coordinate field, e.g. V9)")
     play.add_argument("--mixing", type=world_code, metavar="CODE",
-                      help="colony-owner only: pin the mixing code (5th world-coordinate field, e.g. 0)")
+                      help="colony-owner or colony-vanilla: pin the mixing code (5th world-coordinate field, e.g. 0)")
     play.add_argument("--cluster", choices=(*BASE_CLUSTERS, *oni_dlc.PLANET_PACKS),
                       help="colony-owner starting asteroid. Ceres, Prehistoric and Aquatic need the matching --dlc-mask")
     play.add_argument("--floor", choices=FLOOR_ARENAS,
@@ -1824,14 +1840,17 @@ def main() -> int:
         parser.error("--reload-in-process requires colony-owner-load or native-load-domain --resave-before-resume")
     if args.command == "run" and args.resave_before_resume and (args.mode not in ("native-load-domain", "colony-owner-load") or args.vanilla_load):
         parser.error("--resave-before-resume requires native-load-domain or a mod-owned colony-owner-load")
+    if args.command == "run" and args.vanilla_choice and (args.mode != "colony-owner-load" or args.vanilla_load or
+            args.reload_in_process or args.resave_before_resume or args.overwrite_save or args.scenario or args.long_run):
+        parser.error("--vanilla-choice requires a standalone colony-owner-load of an ONI save")
     if args.command == "run" and args.verify_save_io_recovery and (args.mode != "native-save-domain" or args.frames<16):
         parser.error("--verify-save-io-recovery requires native-save-domain and at least sixteen frames")
-    if args.command == "run" and args.save_colony and (not (args.mode.startswith("native-") or args.mode in ("colony-owner", "colony-owner-load")) or args.mode in ("native-observer", "native-load-domain")):
-        parser.error("--save-colony requires an owner colony or an initial native domain scene")
+    if args.command == "run" and args.save_colony and (not (args.mode.startswith("native-") or args.mode in ("colony-owner", "colony-owner-load", "colony-vanilla")) or args.mode in ("native-observer", "native-load-domain")):
+        parser.error("--save-colony requires an owner colony, a vanilla colony or an initial native domain scene")
     if args.command == "run" and isinstance(getattr(args, "cluster", None), str) and args.mode != "colony-owner":
         parser.error("--cluster needs --mode colony-owner")
-    if args.command == "run" and (isinstance(getattr(args, "story_traits", None), str) or isinstance(getattr(args, "mixing", None), str)) and args.mode != "colony-owner":
-        parser.error("--story-traits and --mixing need --mode colony-owner")
+    if args.command == "run" and (isinstance(getattr(args, "story_traits", None), str) or isinstance(getattr(args, "mixing", None), str)) and args.mode not in ("colony-owner", "colony-vanilla"):
+        parser.error("--story-traits and --mixing need --mode colony-owner or colony-vanilla")
     if args.command == "run" and getattr(args, "scenario", None) and args.mode not in ("colony-owner", "colony-vanilla"):
         if args.mode != "colony-owner-load" or args.scenario not in LOAD_SCENARIOS:
             parser.error("--scenario needs --mode colony-owner, a supported vanilla scenario, or a save reload fixture")

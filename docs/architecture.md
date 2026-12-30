@@ -6,7 +6,7 @@ The public target is a complete replacement for gas and liquid physics, not a
 second composition table attached to vanilla fluid motion. All fluid-producing
 and fluid-consuming operations must use the authoritative mixture inventory.
 The release target covers the base game, Spaced Out! and all official gameplay
-packs on Windows and Linux, with new colonies only; the current work is the
+packs on Windows and Linux, including [opt-in imports](colony-owner.md#activation-and-data-flow). The current work is the
 [base-game playtest plan](playtest-plan.md). Environmental fires/explosions,
 microscopic droplets, capillary effects and detailed solution chemistry are
 outside the agreed scope.
@@ -277,8 +277,8 @@ The in-game owner saves through paired native/physical checkpoints at one
 worker barrier ([checkpoint format](../native/MAC_CHECKPOINT.md)). Colony-level
 persistence must also save pipes, machine inventories, transport queues,
 breathing settings, reaction state and conversion versions. A mixture colony
-must never silently load with vanilla fluid simulation, and an old vanilla
-colony must not be converted.
+must never silently load with vanilla fluid simulation. Importing a vanilla
+colony requires an explicit choice on that load.
 
 Release requires measured conservation, positive states, hydrostatic stability,
 buoyant plumes, shock/rarefaction behavior, liquid settling and mixing,

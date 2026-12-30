@@ -8,8 +8,8 @@ using UnityEngine;
 namespace MixedAtmospheres.Oni
 {
     // Normal-game owner of every gas and liquid in the colony
-    // (docs/colony-owner.md). It starts on a new colony at the first
-    // completed native frame, publishes the owner's completed frame into the
+    // (docs/colony-owner.md). It starts on the first completed native frame
+    // of a new colony or after import consent, publishes the owner's frame into the
     // game's data copy and routes mass and heat messages for owned cells.
     internal static unsafe partial class ColonyOwner
     {
@@ -183,15 +183,17 @@ namespace MixedAtmospheres.Oni
 
         private static void TryStart(Sim.GameDataUpdate* source)
         {
-            if (considered || Game.Instance == null || SaveLoader.Instance == null || source->numFramesProcessed <= 0) return;
+            if (considered || restoreAttempted || ColonyLoadRefusal.Refused || Game.Instance == null ||
+                SaveLoader.Instance == null || ClusterManager.Instance == null || source->numFramesProcessed <= 0) return;
+            var importing = SaveLoader.Instance.loadedFromSave;
+            if (importing && ColonyOwnerPersistence.Import is { Accepted: false }) return;
             considered = true;
             try
             {
-                if (SaveLoader.Instance.loadedFromSave)
+                if (importing && ColonyOwnerPersistence.Import == null)
                 {
-                    StartFailure = "Loaded saves keep their saved owner";
-                    if (!restoreAttempted)
-                        ColonyNotices.Show("Mixed Atmospheres", "This colony was saved without Mixed Atmospheres. It keeps ONI's own gases and liquids.");
+                    StartFailure = "Unrecognized simulation data in the loaded save";
+                    ColonyNotices.Show("Mixed Atmospheres inactive", "This save uses a simulation format that Mixed Atmospheres cannot import. ONI keeps its own gases and liquids.");
                     return;
                 }
                 var packs = GameplayPacks.ActiveUnsupported();
@@ -253,8 +255,9 @@ namespace MixedAtmospheres.Oni
                 ColonyWorldGerms.Configure(); ColonyRadiationGerms.Configure(); ColonySublimation.Configure();
                 var output = OniNativeColony.Status.Empty;
                 _ = ModSettingsRuntime.BeforeStart(config.Flags); // the player's colony settings (docs/settings.md)
-                ColonyStartingAir.Capture(source,
-                    c => zones != null && ElementLoader.elements[source->elementIdx[c]].IsVacuum && zones.GetSubWorldZoneType(c) == ProcGen.SubWorld.ZoneType.Space);
+                if (!importing)
+                    ColonyStartingAir.Capture(source,
+                        c => zones != null && ElementLoader.elements[source->elementIdx[c]].IsVacuum && zones.GetSubWorldZoneType(c) == ProcGen.SubWorld.ZoneType.Space);
                 OniNativeColony.Check(OniNativeColony.Start(ref config, materials, (uint)materials.Length, cells, (uint)cells.Length, ref output));
                 Interop.FaceForces.NativeStarted(); // other mods' fans (docs/face-forces.md)
                 ConfigureInitialWorldMembership(layout);
@@ -262,6 +265,7 @@ namespace MixedAtmospheres.Oni
                 status = output; views = new OniNativeColony.CellView[cells.Length]; Active = true; ColonyActivity.Started(config.Flags, status.Session); ColonyPacingDriver.Ensure(); ConfigurePresentation();
                 ColonyClusterWorlds.Initialize(cluster?layout:null);
                 if (ColonyPipeRuntime.NewColoniesUseMixedPipes) ColonyPipeRuntime.StartForNewColony(); // docs/mixed-pipes.md#runtime
+                if (importing) Debug.Log($"[Mixed Atmospheres] Imported the existing ONI colony. {ColonyPipeRuntime.StatusLine}. Initial pipe mass {ColonyConduits.InitialMass:R} kg. Future saves will require Mixed Atmospheres.");
                 OwnedCells = cells.Count(c => c.Kind != OniNativeColony.Solid);
                 // Backwall cells are a native layer behind the cells; their transitions emit through AddRemoveSubstance.
                 var backwalls = 0;
@@ -272,6 +276,7 @@ namespace MixedAtmospheres.Oni
             catch (Exception error)
             {
                 StartFailure = error.Message;
+                if (Active) { ColonyFault.Raise("colony startup", error); return; }
                 Debug.LogWarning("[Mixed Atmospheres] Colony owner did not start; native physics remains: " + error.Message);
                 ColonyNotices.Show("Mixed Atmospheres inactive", "Mixed Atmospheres could not take over this colony's gases and liquids (" + error.Message +
                     "). The colony keeps ONI's own fluid simulation.");

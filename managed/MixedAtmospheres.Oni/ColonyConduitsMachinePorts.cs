@@ -80,6 +80,16 @@ namespace MixedAtmospheres.Oni
         internal static PipeInventory DumpedAt(int buildingCell)=>DumpedByCell.TryGetValue(buildingCell,out var value)?value:PipeInventory.Empty;
         internal static string Report=>$"machine ports: {Consumed} intakes, {Dispensed} outputs, {Dumps} wrong-element dumps ({Dumped.Mass:R} kg), {DamageEvents} damage events; to storage {ToStorage.Mass:R} kg, from storage {FromStorage.Mass:R} kg; storage boundary {StorageBoundary.Describe()}";
 
+        // ONI dispensers retain empty PrimaryElements for reuse. They may
+        // survive a save but carry no packet that competes with a mixed buffer.
+        internal static bool HasNativePacket(Storage storage)
+        {
+            foreach (var item in storage.items)
+                if (item == null || item.GetComponent<PrimaryElement>() is not PrimaryElement element || element.Mass != 0)
+                    return true;
+            return false;
+        }
+
         internal static void StartControl()
         {
             if(Enabled)return;

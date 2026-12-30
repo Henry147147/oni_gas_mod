@@ -10,6 +10,7 @@ play.
 
 - **Activation.** With the native backend attached, the mod starts the owner on
   a new base-game or Spaced Out! colony at the first completed native frame.
+  Existing ONI saves can opt in after loading.
   Base-game colonies have one asteroid; Spaced Out! owns the validated cluster
   grid, including rocket interiors, with unallocated holes closed. It builds the catalogue from
   the game's element table, reads every cell of the asteroid from that frame
@@ -25,6 +26,17 @@ play.
   may disable it or, when present, adds the development report). In an
   ordinary game only the owner routes native messages; the colony-owner
   scenes use the same routing plus their report counters.
+- **Existing ONI saves.** The development build recognizes a complete native
+  `SIMSAVE` v15 section and lets ONI load it normally. Once the game starts,
+  **Enable** requests an import on the next completed native frame. The
+  owner uses the live layout, cell masses, temperatures, germs, existing
+  pipe contents and current colony defaults. It skips the starting-air
+  reserve. Fluids can redistribute as pressure and temperature settle.
+  **Keep ONI physics** leaves the simulation with ONI for that session.
+  Opening the file does not rewrite it. Save under a new name to keep an
+  unconverted copy. Saves and autosaves after activation require the mod.
+  A `MACOLONY` save always follows the [restore path](#saves), even if
+  validation fails.
 - **Grid size.** The owner uses the asteroid's dimensions in the base game
   and the whole cluster grid in Spaced Out!, including gaps and space for
   rocket interiors. There is no fixed side or area cutoff. ONI must be able
@@ -33,7 +45,6 @@ play.
   very large worlds. The solver and file layout are the same at all sizes.
   Check the dimensions after `[Mixed Atmospheres] Cluster layout` in
   `Player.log`. The world cell count on that line excludes the gaps.
-  A colony saved while the owner was inactive keeps ONI's fluids on reload.
   For example, on build 766861 with all five packs and
   [Expanded Outer Worlds](https://steamcommunity.com/sharedfiles/filedetails/?id=3858509739)
   0.1.8, `SNDST-C-147147-0-V9-B7ASTARF8` places all five replacements in a
@@ -42,8 +53,7 @@ play.
   advances and reloads a 65,537 × 17 grid with all cells in the activity
   census. This also crosses the old million-cell solver limit.
 - **Notices.** The player is told when the owner does not take a new colony
-  (unsupported geometry or gameplay packs, or a failed start), when a loaded colony
-  was saved without the mod (it keeps ONI's fluids) and when the owner faults
+  (unsupported geometry or gameplay packs, or a failed start) and when the owner faults
   (fluids freeze, saving is refused): one dialog per problem
   (`ColonyNotices.cs`); validation scenes only log.
 - **Frames.** Each positive native frame hands its timestep to the owner's
@@ -2517,6 +2527,20 @@ unchanged. Earlier per-cell owner samples remain provisional until rerun.
   colony-owner --frames N` starts a normal new colony and passes after N owner
   frames without a fault; `--save-colony` also saves through ONI's ordinary save,
   and `--mode colony-owner-load --load-save <file>` loads it in a fresh process.
+- To exercise the existing-colony dialog, run `--mode colony-vanilla
+  --scenario vent-duty --save-colony` on Linux. Load the resulting
+  `colony-vanilla.sav` with `--mode colony-owner-load --load-save <file>
+  --save-colony` and either `--vanilla-choice enable` or `--vanilla-choice keep`.
+  Keep the same DLC and world mods. The first choice checks for a fresh
+  owner, no starting oxylite and balanced mixed pipes. The second checks
+  that ONI advances and saves without the owner. Load the converted
+  `colony-owner.sav` without a choice and with `--reload-in-process` to
+  check the saved owner twice.
+  Both choices passed on Linux 766861 with all packs and Expanded Outer
+  Worlds at `SNDST-C-147147-0-V9-B7ASTARF8`. The nine-world import took
+  3.7 kg from seven pipe cells. The pump delivered its remaining 0.4 kg
+  through the dispenser. The pipe accounts balanced, both restores matched
+  the frame 18 save, and the original ONI file was unchanged.
 - Save controls (environment, colony-owner modes): `MA_COLONY_SAVE_CONTROL`
   runs, from half the frames (with a scenario: at `MA_COLONY_SAVE_FRAME`) and
   in order, `save` (an ordinary paused save of whatever is in flight),

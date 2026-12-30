@@ -2,8 +2,8 @@
 
 The playtest requires an actual composition in each gas/liquid conduit cell,
 selective filtering, recipe-specific consumption, conserved heat and germs,
-and exact save continuation. Ordinary new colonies enable mixed pipes and
-pipe saves by default ([runtime](#runtime)). A loaded colony retains its saved
+and exact save continuation. New colonies and imports of ONI saves enable mixed pipes and
+pipe saves by default ([runtime](#runtime)). A restored mixture colony retains its saved
 pipe mode.
 Harness controls validate internal mixing/filtering/readers, precise world
 receipts, pumps, valves/shutoffs, gas and liquid vents, machine ports,
@@ -21,11 +21,18 @@ native layouts; without them the carrier/projected paths remain and the
 start notes say so. In production a contact that cannot be replayed exactly
 (shared or missing body, changed inventory, carrier mismatch) is excluded
 and counted rather than faulting; a biology cell outside the exact rule keeps
-the native projected update. A loaded colony keeps the pipe mode its save
+the native projected update. A restored mixture colony keeps the pipe mode its save
 recorded: a save with a pipe section restores it, one without stays on packets.
 A requested start that fails (a native/managed package mismatch) is logged as
 an error, shown as a failure in the status panel, which always states the
 pipe mode, and fails harness runs; the owner keeps running on packets.
+
+When a player enables the mod on an existing ONI colony, the initial inventory
+includes packets in the conduit grid even if the networks are still forming.
+Pumps and vents finish delivering their saved packets before taking in a
+mixture. A blocked packet stays in ONI storage across saves until it can move.
+Empty storage objects left by the dispenser carry no fluid. A restored mixed
+port still rejects a second, nonempty native inventory.
 
 ONI moves pipe packets on job workers, and the owned moves publish their
 projections there too. A projection that starts or ends a conduit's germs

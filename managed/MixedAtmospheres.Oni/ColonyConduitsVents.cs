@@ -72,7 +72,7 @@ namespace MixedAtmospheres.Oni
             {
                 var prefab=KPrefabIDTracker.Get().GetInstance(record.Prefab);
                 var consumer=prefab==null?null:prefab.GetComponent<ConduitConsumer>();var exhaust=prefab==null?null:prefab.GetComponent<Exhaust>();
-                if(consumer==null||exhaust==null||consumer.storage==null||consumer.storage.items.Count!=0)throw new System.IO.InvalidDataException($"Saved mixed vent {record.Prefab} is missing or holds native packets.");
+                if(consumer==null||exhaust==null||consumer.storage==null||ColonyMachinePorts.HasNativePacket(consumer.storage))throw new System.IO.InvalidDataException($"Saved mixed vent {record.Prefab} is missing or holds native packets.");
                 var flow=record.Phase==1?Game.Instance.gasConduitFlow:Game.Instance.liquidConduitFlow;
                 var state=new State(consumer,exhaust,flow,record.Cell){LastBody=new PipeBodyGerms(record.BodyDisease,record.BodyCount),Exchanges=record.Exchanges};
                 state.Buffers.AddRange(record.Buffers);foreach(var id in record.Pending){state.Pending.Add(id);Requests.Add(id,state);}
@@ -83,19 +83,22 @@ namespace MixedAtmospheres.Oni
         internal static void Reset(){Enabled=false;exchangeControl=false;States.Clear();Requests.Clear();consuming=null;}
         internal static bool Handles(ConduitConsumer consumer,ConduitFlow flow)=>Enabled&&(flow.conduitType==ConduitType.Gas||flow.conduitType==ConduitType.Liquid)&&consumer.storage!=null&&
             consumer.GetComponent<Exhaust>()!=null&&consumer.GetComponent<Vent>()!=null;
-        internal static Scope? BeginConsume(ConduitConsumer consumer,ConduitFlow flow)
+        internal static bool BeginConsume(ConduitConsumer consumer,ConduitFlow flow,out Scope? scope)
         {
-            if(!Enabled||flow.conduitType!=ConduitType.Gas&&flow.conduitType!=ConduitType.Liquid)return null;
-            var exhaust=consumer.GetComponent<Exhaust>();if(exhaust==null||consumer.GetComponent<Vent>()==null||consumer.storage==null)return null;
-            var cell=(int)Input.GetValue(consumer);if(!ColonyConduits.Owns(flow,cell))return null;
+            scope=null;
+            if(!Enabled||flow.conduitType!=ConduitType.Gas&&flow.conduitType!=ConduitType.Liquid)return true;
+            var exhaust=consumer.GetComponent<Exhaust>();if(exhaust==null||consumer.GetComponent<Vent>()==null||consumer.storage==null)return true;
+            var cell=(int)Input.GetValue(consumer);if(!ColonyConduits.Owns(flow,cell))return true;
             ColonyFault.Inject("pipe-machine");
             if(!States.TryGetValue(consumer.storage,out var state))
             {
-                if(consumer.storage.items.Count!=0)throw new NotSupportedException("Mixed vent activation cannot adopt native storage packets.");
+                // Let Exhaust finish its saved packet before taking a mixture
+                // from the inlet. ONI still owns that packet while blocked.
+                if(ColonyMachinePorts.HasNativePacket(consumer.storage))return false;
                 state=new State(consumer,exhaust,flow,cell);States.Add(state.Storage,state);MixtureInspection.SetConduitStorageReader(InspectStorage);
             }
             if(!ReferenceEquals(state.Consumer,consumer)||state.Cell!=cell||state.Flow!=flow)throw new InvalidOperationException("Mixed vent port identity changed.");
-            var scope=new Scope(state,consuming);consuming=scope;return scope;
+            scope=new Scope(state,consuming);consuming=scope;return true;
         }
         internal static void EndConsume(Scope? scope,Exception? error)
         {
@@ -195,7 +198,7 @@ namespace MixedAtmospheres.Oni
     [HarmonyPatch(typeof(ConduitConsumer),"Consume")]
     internal static class ColonyMixedVentConsumePatch
     {
-        private static void Prefix(ConduitConsumer __instance,ConduitFlow __1,ref ColonyPipeVents.Scope? __state)=>__state=ColonyPipeVents.BeginConsume(__instance,__1);
+        private static bool Prefix(ConduitConsumer __instance,ConduitFlow __1,ref ColonyPipeVents.Scope? __state)=>ColonyPipeVents.BeginConsume(__instance,__1,out __state);
         private static Exception? Finalizer(Exception? __exception,ColonyPipeVents.Scope? __state)
         {
             ColonyPipeVents.EndConsume(__state,__exception);

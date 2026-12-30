@@ -81,4 +81,4 @@ try {
 Write-Host "Installed Mixed Atmospheres in $target"
 if ($moved.Count) { Write-Host "Previous copies kept in $backup" }
 Write-Host 'Start ONI, enable Mixed Atmospheres in Mods, and restart when asked.'
-Write-Host 'Start a NEW colony. Spaced Out!, Frosty, Bionic, Prehistoric and Aquatic are optional.'
+Write-Host 'Start a new colony or load an ONI save and choose Enable. Save under a new name to keep the original.'

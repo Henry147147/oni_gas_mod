@@ -383,6 +383,19 @@ static class Program
         var catalog = Enumerable.Repeat((byte)7, 32).ToArray();
         byte[] Saved(int build) => ColonySaveEnvelope.Create(build, 3, 42, catalog, NativeSection(), new byte[] { 1, 2, 3 }).CopyEncodedData();
         var first = ColonySaveEnvelope.FirstSupportedBuild;
+        var native = NativeSection();
+        Check(ColonySaveEnvelope.IsNativeSave(native), "a complete ONI save can be imported");
+        Check(!ColonySaveEnvelope.IsNativeSave(native.AsSpan(0, 8)) && !ColonySaveEnvelope.IsNativeSave(native.AsSpan(0, native.Length - 1)),
+            "an incomplete native section cannot be imported");
+        var mixed = Saved(first);
+        Check(!ColonySaveEnvelope.IsNativeSave(mixed), "a mixture save must restore its owner");
+        mixed[0] ^= 1;
+        Check(!ColonySaveEnvelope.IsNativeSave(mixed), "a damaged mixture header cannot trigger import");
+        native[8] = 16;
+        Check(!ColonySaveEnvelope.IsNativeSave(native), "an unknown native version stays with ONI");
+        native[8] = 15;
+        BitConverter.GetBytes(int.MaxValue).CopyTo(native, 12);
+        Check(!ColonySaveEnvelope.IsNativeSave(native), "invalid native dimensions cannot be imported");
         // Saved at 744825, loaded by 744825 and by a later verified build.
         Check(ColonySaveEnvelope.Parse(Saved(first), first, first, 3, catalog).OniBuild == first, "same build loads");
         Check(ColonySaveEnvelope.Parse(Saved(first), first, first + 1, 3, catalog).OniBuild == first, "a later verified build loads a 744825 save");

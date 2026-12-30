@@ -148,10 +148,13 @@ namespace MixedAtmospheres.Oni
                     for(var x=config.OffsetX;x<config.OffsetX+config.Width;++x)
                     {
                         var cell=checked((int)(y*config.GridWidth+x));
-                        if(flow.HasConduit(cell))_=Ensure(flow,cell);
+                        // ONI restores packets into the grid before all pipes
+                        // have joined their networks. Include detached packets.
+                        if(flow.HasConduit(cell)||ReadGrid(flow,cell).mass>0)_=Ensure(flow,cell);
                     }
             Active=true;MixtureInspection.SetPipeReader(ColonyPipeInspection.Read);
         }
+        internal static double InitialMass => initial.Mass;
         internal static PipeGeometry Geometry=>geometry;
         // Restore needs the live catalogue/geometry before decoding the image.
         internal static void StartRestoring(){if(Active)throw new InvalidOperationException("Mixed pipes are already active.");Reset();Initialize();restoring=true;}

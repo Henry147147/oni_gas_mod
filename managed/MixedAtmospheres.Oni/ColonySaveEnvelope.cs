@@ -159,18 +159,31 @@ namespace MixedAtmospheres.Oni
                 throw new ArgumentException("A positive build/model version and SHA256 material-catalog identity are required.");
         }
 
+        // Only offer to import a native section that the next mixture save
+        // can actually contain. Unknown sections stay with ONI's loader.
+        internal static bool IsNativeSave(ReadOnlySpan<byte> data) =>
+            HasNativeHeader(data) && HasNativeDimensions(data);
+
+        private static bool HasNativeHeader(ReadOnlySpan<byte> data) =>
+            data.Length >= 29 && data.Slice(0, NativeMagic.Length).SequenceEqual(NativeMagic) &&
+            BinaryPrimitives.ReadInt32LittleEndian(data.Slice(8)) == 15;
+
+        private static bool HasNativeDimensions(ReadOnlySpan<byte> data)
+        {
+            var width = BinaryPrimitives.ReadInt32LittleEndian(data.Slice(12));
+            var height = BinaryPrimitives.ReadInt32LittleEndian(data.Slice(16));
+            return width >= 3 && height >= 3 && (long)width * height <= (MaximumPayloadBytes - 29L) / 36 &&
+                data.Length == 29L + 36L * width * height;
+        }
+
         private static void ValidateNativePayload(ReadOnlySpan<byte> data)
         {
             // This envelope version supports only the inspected compact v15
             // native world. Exact material/guard/placement checks belong to the
             // existing NativeWorldBlob/NativeColonyImport staging APIs.
-            if (data.Length < 29 || !data.Slice(0, NativeMagic.Length).SequenceEqual(NativeMagic) ||
-                BinaryPrimitives.ReadInt32LittleEndian(data.Slice(8)) != 15)
+            if (!HasNativeHeader(data))
                 throw new NotSupportedException("Expected an inspected native v15 SIMSAVE payload.");
-            var width = BinaryPrimitives.ReadInt32LittleEndian(data.Slice(12));
-            var height = BinaryPrimitives.ReadInt32LittleEndian(data.Slice(16));
-            if (width < 3 || height < 3 || (long)width * height > (MaximumPayloadBytes - 29L) / 36 ||
-                data.Length != 29L + 36L * width * height)
+            if (!HasNativeDimensions(data))
                 throw new InvalidDataException("Native save dimensions disagree with its complete payload.");
         }
 

@@ -31,6 +31,8 @@ namespace MixedAtmospheres.Oni
         public bool OverwriteSave = false;
         // colony-owner-load: hand the save to ONI's own loader, as a game without the mod would.
         public bool VanillaLoad = false;
+        // Exercise the actual import dialog on a disposable ONI save.
+        public string VanillaChoice = "";
         public bool SaveBeforeResume = false;
         public bool VerifySaveIoRecovery = false;
         public bool VerifyNaturalAutosave = false;
@@ -139,14 +141,20 @@ namespace MixedAtmospheres.Oni
                 throw new InvalidDataException("colony-vanilla runs one floor arena (f1..f5) or one vanilla-capable scenario; colony-owner may run one arena instead of scenarios.");
             static bool Code(string value) => value != null && value.Length <= 16 && value.All(c => c >= '0' && c <= '9' || c >= 'A' && c <= 'Z');
             if (!Code(configuration.StoryTraits) || !Code(configuration.Mixing) ||
-                (configuration.StoryTraits.Length != 0 || configuration.Mixing.Length != 0) && configuration.Mode != "colony-owner")
-                throw new InvalidDataException("StoryTraits and Mixing are world-coordinate codes (0-9, A-Z) for a new colony-owner world.");
+                (configuration.StoryTraits.Length != 0 || configuration.Mixing.Length != 0) &&
+                configuration.Mode != "colony-owner" && configuration.Mode != "colony-vanilla")
+                throw new InvalidDataException("StoryTraits and Mixing are world-coordinate codes (0-9, A-Z) for a new colony-owner or colony-vanilla world.");
             if (configuration.Speed < 1 || configuration.Speed > 3)
                 throw new InvalidDataException("Speed is 1 (normal), 2 (fast) or 3 (ultra).");
             if (!longRun && configuration.SaveBeforeResume && (configuration.Mode != "native-load-domain" && configuration.Mode != "colony-owner-load" || configuration.VanillaLoad))
                 throw new InvalidDataException("SaveBeforeResume requires native-load-domain or a mod-owned colony-owner-load.");
             if (configuration.VanillaLoad && configuration.Mode != "colony-owner-load")
                 throw new InvalidDataException("VanillaLoad needs the colony-owner-load mode.");
+            if (configuration.VanillaChoice != "" &&
+                (configuration.VanillaChoice != "enable" && configuration.VanillaChoice != "keep" ||
+                 configuration.Mode != "colony-owner-load" || configuration.VanillaLoad || configuration.ReloadInProcess ||
+                 configuration.SaveBeforeResume || configuration.OverwriteSave || configuration.Scenario != "" || longRun))
+                throw new InvalidDataException("VanillaChoice needs a standalone colony-owner-load of an ONI save and either enable or keep.");
             if (configuration.OverwriteSave && (configuration.Mode != "colony-owner" && configuration.Mode != "colony-owner-load" || !configuration.SaveOnComplete))
                 throw new InvalidDataException("OverwriteSave needs an owner colony and SaveOnComplete.");
             var validScenarioMode = configuration.Mode == "colony-owner" || configuration.Mode == "colony-vanilla" ||

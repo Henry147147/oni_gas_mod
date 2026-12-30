@@ -24,6 +24,7 @@ namespace MixedAtmospheres.Oni
         [DllImport("SimDLL", EntryPoint = "SIM_BeginSave")] private static extern byte* BeginSave(int* size, int width, int height);
         [DllImport("SimDLL", EntryPoint = "SIM_EndSave")] private static extern void EndSave();
         private static (OniNativeColony.Config config, byte[] image)? pending;
+        internal static ColonyImportPrompt? Import { get; private set; }
         internal static int Saves { get; private set; }
         internal static ulong LastSavedFrame { get; private set; }
         // Exact image supplied to the successful envelope writer, not disk readback.
@@ -138,17 +139,26 @@ namespace MixedAtmospheres.Oni
 
         internal static bool TryLoad(IReader reader, ref int result)
         {
+            Import = null;
             var data = reader.RawBytes(); var position = reader.Position;
             if (position < 0 || position > data.Length - 4) return false;
             var length = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(position));
-            if (length < 8 || length > data.Length - position - 4 || !ColonySaveEnvelope.HasMagic(data.AsSpan(position + 4, length))) return false;
+            if (length < 8 || length > data.Length - position - 4) return false;
+            var sim = data.AsSpan(position + 4, length);
+            if (!ColonySaveEnvelope.HasMagic(sim))
+            {
+                // Do not advance the reader. ONI loads its own world first,
+                // including the buildings and their existing pipe contents.
+                if (ColonySaveEnvelope.IsNativeSave(sim)) Import = new ColonyImportPrompt();
+                return false;
+            }
             // The menu checks normally refuse this first (LoadRefusal).
             var packs = GameplayPacks.ActiveUnsupported();
             if (packs.Length != 0) throw new NotSupportedException(ModAdmission.PacksLoadRefusal(packs));
-            var content = ValidateCurrentContent(data.AsSpan(position + 4, length));
+            var content = ValidateCurrentContent(sim);
             var materials = ColonyOwner.BuildCatalogue();
             ColonySaveEnvelope envelope;
-            try { envelope = ColonySaveEnvelope.Parse(data.AsSpan(position + 4, length), ColonySaveEnvelope.FirstSupportedBuild, RunningBuild, MaterialModel, CatalogueHash(materials)); }
+            try { envelope = ColonySaveEnvelope.Parse(sim, ColonySaveEnvelope.FirstSupportedBuild, RunningBuild, MaterialModel, CatalogueHash(materials)); }
             catch (ColonySaveEnvelope.CatalogueMismatch) { throw new NotSupportedException(CatalogueRefusal(content.Owner, materials)); }
             // Once the MACOLONY envelope is recognized, an unknown managed
             // payload is an incompatible mixture save, not a native save.
@@ -253,7 +263,7 @@ namespace MixedAtmospheres.Oni
             ColonyPipeRuntime.Persistable = ColonyPipeSave.WriterEnabled;
             var value = pending; pending = null; return value;
         }
-        internal static void Reset() { ColonyLoadedTiles.Reset(); ColonyNativeLoadGuard.Reset(); ColonyNativeClock.Reset(); ColonyCallbackRequests.Reset(); ColonySaveBarrier.Reset(); ColonySavedParticles.Reset(); ColonySaveControls.Reset(); ColonyContinuationProbe.Reset(); ColonyLoadRefusal.Reset(); ColonyPipeSave.Reset(); pending = null; ValidationWriterOwnerSha256 = ValidationWriterPhysicalSha256 = ""; RestoredProfile = null; RestoredImageSha256 = ""; RestoredImageReencoded = null; RestoredReencodeMilliseconds = 0; RestoredReencodeScope = ""; }
+        internal static void Reset() { ColonyLoadedTiles.Reset(); ColonyNativeLoadGuard.Reset(); ColonyNativeClock.Reset(); ColonyCallbackRequests.Reset(); ColonySaveBarrier.Reset(); ColonySavedParticles.Reset(); ColonySaveControls.Reset(); ColonyContinuationProbe.Reset(); ColonyLoadRefusal.Reset(); ColonyPipeSave.Reset(); pending = null; Import = null; ValidationWriterOwnerSha256 = ValidationWriterPhysicalSha256 = ""; RestoredProfile = null; RestoredImageSha256 = ""; RestoredImageReencoded = null; RestoredReencodeMilliseconds = 0; RestoredReencodeScope = ""; }
 
         internal static object? RestoredReport() => RestoredProfile is not ColonyPhysicalProfile p ? null : new {
             p.OwnerVersion, p.PhysicalVersion, p.LiquidLaw, p.PressureIterationCap, p.HeatIterationCap, p.GasHeatMixing,

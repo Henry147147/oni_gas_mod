@@ -26,6 +26,7 @@ namespace MixedAtmospheres.Oni
             public ulong FirstColonySaveFrame, ColonySaveFrame, RestoredFrame;
             // ONI's own Sim.Load result for a colony save loaded without the mod's loader (-1: refused).
             public int? VanillaLoadResult;
+            public string VanillaChoice = "";
             public bool LoadRefusalExpected, LoadRefusedWithoutOwner;
             public string OniBuild = KleiVersion.ChangeList.ToString(System.Globalization.CultureInfo.InvariantCulture);
             public bool AuthoritativeColonySimulationReady = false;
@@ -121,8 +122,9 @@ namespace MixedAtmospheres.Oni
             if ((configuration.Mode == "load-rejection") != configuration.PrivateOwnedLoadRejection ||
                 (configuration.Mode == "load-rejection" && (configuration.IdleReservoirLeaseOnly || fileProtocolHash.Length != 0)))
                 throw new InvalidDataException("Private load rejection validation requires its explicit flag and a separate native-only colony.");
-            if (configuration.SaveOnComplete && configuration.Mode != "colony-owner" && configuration.Mode != "colony-owner-load" && (!NativeSealedDomainValidation.IsMode || NativeSealedDomainValidation.ColonyRestoreMode))
-                throw new InvalidDataException("SaveOnComplete requires a colony owner or an initial native domain validation scene.");
+            if (configuration.SaveOnComplete && configuration.Mode != "colony-owner" && configuration.Mode != "colony-owner-load" &&
+                configuration.Mode != "colony-vanilla" && (!NativeSealedDomainValidation.IsMode || NativeSealedDomainValidation.ColonyRestoreMode))
+                throw new InvalidDataException("SaveOnComplete requires a colony owner, a vanilla colony or an initial native domain validation scene.");
             if (configuration.SaveBeforeResume && configuration.Mode != "colony-owner-load" && !NativeSealedDomainValidation.ColonyRestoreMode)
                 throw new InvalidDataException("SaveBeforeResume requires an admitted saved-colony validation scene.");
             if (configuration.VerifySaveIoRecovery && (configuration.Mode!="native-save-domain" || configuration.CompletedFrames<16))
@@ -456,6 +458,7 @@ namespace MixedAtmospheres.Oni
             Report.Width = Grid.WidthInCells; Report.Height = Grid.HeightInCells;
             Report.Duplicants = Components.LiveMinionIdentities.Count;
             if (ClusterManager.Instance != null) Report.WorldCount = ClusterManager.Instance.WorldContainers.Count;
+            if (configuration!.VanillaChoice != "" && !ContinueVanillaImport(configuration)) return;
             if (!ColonyOwner.Active)
             {
                 if (ColonyLoadRefusal.Refused) return; // recorded by the refusal itself
@@ -540,7 +543,7 @@ namespace MixedAtmospheres.Oni
             }
             if (reported) WriteOwnerReport();
             if (faulted) throw new InvalidOperationException("Colony owner faulted: " + status.Error);
-            var loading = configuration.Mode == "colony-owner-load";
+            var loading = configuration.Mode == "colony-owner-load" && configuration.VanillaChoice == "";
             if (loading && ColonyOwnerPersistence.Loads != (OwnerReloadRequested && ownerReload.Stage>=2 ? 2 : 1)) throw new InvalidOperationException("The loaded colony did not restore its owner.");
             if (loading && ColonyOwnerPersistence.RestoredImageReencoded != true) throw new InvalidOperationException("The restored owner did not reproduce its saved image.");
             colonyWindow.Start(loading ? status.CompletedFrames : 0);
@@ -579,6 +582,11 @@ namespace MixedAtmospheres.Oni
             // Once, at the end of the run: the game's consumer and emitter components against the owner's actors.
             actorCensus = ColonyActors.GameCensus();
             WriteOwnerReport();
+            if (configuration.VanillaChoice == "enable")
+            {
+                if (!ColonyPipeRuntime.Active) throw new InvalidOperationException("Imported colony has no mixed pipes.");
+                if (!ColonyConduits.Audit(out var audit)) throw new InvalidOperationException("Imported pipe inventory did not balance. " + audit);
+            }
             if (actorCensus.Problems.Count != 0)
                 throw new InvalidOperationException($"The owner does not run the game's consumers and emitters as registered ({actorCensus.Unowned} not run, " +
                     $"{actorCensus.WrongKind} as the other kind, {actorCensus.WrongComponent} for another component, {actorCensus.SharedHandles} shared handles): " +
@@ -658,6 +666,49 @@ namespace MixedAtmospheres.Oni
                         .Select(r => r.Name + ": " + string.Join(", ", r.Checks.Where(check => !check.Passed).Select(check => check.Name + " (" + check.Detail + ")")))));
             }
             else if (!FloorArenas.Update()) { if (Time.frameCount % 60 == 0) WriteReport(); return; }
+            FinishVanillaScene();
+        }
+
+        // Use the same dialog and callbacks as a player. Ordinary load tests
+        // still require a byte-identical owner restore, never a fresh import.
+        private static float vanillaStart;
+        private static bool ContinueVanillaImport(ColonyValidationConfiguration config)
+        {
+            if (ColonyOwnerPersistence.Loads != 0 || !SaveLoader.Instance.loadedFromSave ||
+                ColonyOwnerPersistence.Import is not ColonyImportPrompt prompt || ColonyStartingAir.Report != null)
+                throw new InvalidOperationException("Expected an ONI save without a restored owner or starting-air grant.");
+            if (Report.VanillaChoice == "")
+            {
+                if (ColonyOwner.Active) throw new InvalidOperationException("The owner started before import consent.");
+                if (prompt.Dialog == null || !prompt.Dialog.IsActive()) return false;
+                Report.VanillaChoice = config.VanillaChoice;
+                if (config.VanillaChoice == "enable") prompt.Dialog.OnSelect_OK();
+                else prompt.Dialog.OnSelect_CANCEL();
+                vanillaStart = GameClock.Instance.GetTime();
+                WriteReport();
+            }
+            if (prompt.Accepted != (config.VanillaChoice == "enable"))
+                throw new InvalidOperationException("The import dialog did not record the requested choice.");
+            if (!ColonyOwner.Active && SpeedControlScreen.Instance.IsPaused) SpeedControlScreen.Instance.Unpause(false);
+            if (prompt.Accepted) return true;
+            if (ColonyOwner.Active || ColonyPipeRuntime.Active)
+                throw new InvalidOperationException("Declining the import still started the owner or mixed pipes.");
+            if (GameClock.Instance.GetTime() - vanillaStart >= config.CompletedFrames * .2f)
+                FinishVanillaScene();
+            return false;
+        }
+
+        private static void FinishVanillaScene()
+        {
+            if (configuration!.SaveOnComplete)
+            {
+                SpeedControlScreen.Instance?.Pause(false);
+                var path = Path.Combine(OutputDirectory, "colony-vanilla.sav");
+                SaveLoader.Instance.Save(path, false, false);
+                if (!File.Exists(path) || ColonyOwnerPersistence.Saves != 0)
+                    throw new InvalidOperationException("ONI did not write the requested vanilla colony.");
+                Report.ColonySavePath = path;
+            }
             Report.Status = "passed"; Report.Stage = "completed";
             Report.ActiveDlcIds = SaveLoader.Instance.GameInfo.dlcIds.ToArray();
             Report.FinishedUtc = System.DateTime.UtcNow.ToString("O");

@@ -25,7 +25,7 @@ internal static class ColonyValidationLimitsTests
         test("colony validation requests keep their declared fields and short defaults",()=> {
             var fields=typeof(ColonyValidationConfiguration).GetFields(BindingFlags.Public|BindingFlags.Instance).Select(field=>field.Name).ToArray();
             check(fields.SequenceEqual(new[]{"Mode","LoadSavePath","AutoStartNewColony","ReuseGeneratedWorld","IdleReservoirLeaseOnly",
-                "PrivateFileProtocolAssemblySha256","PrivateOwnedLoadRejection","QuitWhenComplete","QuitFromMainMenu","SaveOnComplete","OverwriteSave","VanillaLoad","SaveBeforeResume",
+                "PrivateFileProtocolAssemblySha256","PrivateOwnedLoadRejection","QuitWhenComplete","QuitFromMainMenu","SaveOnComplete","OverwriteSave","VanillaLoad","VanillaChoice","SaveBeforeResume",
                 "VerifySaveIoRecovery","VerifyNaturalAutosave","VerifyPersistentActors","VerifyLiveBreathing","VerifyTransientParticles",
                 "SubnormalCarbonParticle","ReloadInProcess","CompletedFrames","TimeoutSeconds","Seed","Cluster","StoryTraits","Mixing","DlcMask","ColonyName","Floor","Speed","Scenario","LongRun","ReleaseRun","TelemetryIntervalFrames"}));
             check(Valid(new ColonyValidationConfiguration{Mode="colony-owner",StoryTraits="V9",Mixing="0"}).StoryTraits=="V9");
@@ -78,6 +78,17 @@ internal static class ColonyValidationLimitsTests
             reject(()=>Valid(new ColonyValidationConfiguration{Mode="native-load-domain",OverwriteSave=true,SaveOnComplete=true}));
             reject(()=>Valid(new ColonyValidationConfiguration{Mode="colony-owner",VanillaLoad=true}));
             check(Valid(new ColonyValidationConfiguration{Mode="colony-owner-load",VanillaLoad=true}).VanillaLoad);
+        });
+        test("a vanilla import exercises the prompt separately from owner restores and refusals",()=> {
+            var source = Valid(new ColonyValidationConfiguration { Mode="colony-vanilla", Scenario="vent-duty", SaveOnComplete=true, StoryTraits="V9", Mixing="B7ASTARF8" });
+            check(source.VanillaChoice == "");
+            foreach (var choice in new[]{"enable","keep"})
+                check(Valid(new ColonyValidationConfiguration { Mode="colony-owner-load", VanillaChoice=choice, SaveOnComplete=true }).VanillaChoice == choice);
+            reject(()=>Valid(new ColonyValidationConfiguration { Mode="colony-owner", VanillaChoice="enable" }));
+            reject(()=>Valid(new ColonyValidationConfiguration { Mode="colony-owner-load", VanillaChoice="unknown" }));
+            reject(()=>Valid(new ColonyValidationConfiguration { Mode="colony-owner-load", VanillaChoice="enable", VanillaLoad=true }));
+            reject(()=>Valid(new ColonyValidationConfiguration { Mode="colony-owner-load", VanillaChoice="enable", SaveBeforeResume=true }));
+            reject(()=>Valid(new ColonyValidationConfiguration { Mode="colony-owner-load", VanillaChoice="keep", ReloadInProcess=true }));
         });
         test("paused resave admits both owned load paths and refuses fresh or vanilla scenes",()=> {
             foreach(var mode in new[]{"native-load-domain","colony-owner-load"})

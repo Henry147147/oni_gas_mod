@@ -189,8 +189,9 @@ historical. Additive capabilities each report their own version:
 Production session initialization, commands, immutable physical-frame leases,
 checkpoints and shutdown follow separate gates.
 
-**Saves.** Only new colonies opt into mixture ownership; headless
-world-generation settling and vanilla saves keep the original simulator. Stage
+**Saves.** New colonies use mixture ownership automatically. Players can
+[enable it on an existing ONI save](colony-owner.md#activation-and-data-flow).
+Headless world-generation settling keeps the original simulator. Stage
 all generated worlds and validate compressed-liquid/EOS support before
 activation; never clamp mass, insert seed gas or sanitize through the old
 vacuum-shadow importer. Save native nonfluids, physical fluids, containers,

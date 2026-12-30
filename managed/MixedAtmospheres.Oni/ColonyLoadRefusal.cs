@@ -44,6 +44,11 @@ namespace MixedAtmospheres.Oni
     internal static class ColonyLoadRefusalHoldPatch
     {
         [HarmonyPriority(Priority.First)]
-        private static bool Prefix() { ColonyLoadRefusal.Update(); return !ColonyLoadRefusal.Refused; }
+        private static bool Prefix()
+        {
+            if (ColonyLoadRefusal.Refused) { ColonyLoadRefusal.Update(); return false; }
+            ColonyOwnerPersistence.Import?.Offer();
+            return true;
+        }
     }
 }

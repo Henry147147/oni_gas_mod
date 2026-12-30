@@ -38,7 +38,7 @@ NATIVE = {"linux-x64": ("libmixed_atmospheres.so", "libmixed_atmospheres_oni.so"
 FORBIDDEN = {"development.json", "colony-validation.json", "integration-probe.json", "native-backend-observation.json",
              "native-backend-observation-report.json", "install_windows.ps1", "INSTALL.txt"}
 FORBIDDEN_PARTS = {"game-contract-local", "private-validation"}
-DESCRIPTION = ("Real gas and liquid mixtures in new colonies with any combination of the five gameplay DLCs. "
+DESCRIPTION = ("Real gas and liquid mixtures in new and existing colonies with any combination of the five gameplay DLCs. "
                "Windows x64 and Linux x64.")
 
 
@@ -219,9 +219,11 @@ Requirements
 
 Using it
 1. Enable Mixed Atmospheres in Mods and restart when ONI asks.
-2. Start a NEW colony. The mod takes over every gas
-   and liquid in it from the first moment.
-3. Colonies started without the mod keep ONI's own simulation.
+2. Start a new colony, or load an existing ONI save. Choose Enable to start
+   mixing gases and liquids in the world and pipes, or Keep ONI physics
+   to leave that colony on ONI's simulation for this session.
+3. After enabling, resume play and save under a new name to keep the original.
+   Check breathing conditions and liquid locks as the fluids settle.
 4. Optional: Mods > Mixed Atmospheres > Settings. Gameplay opens first.
    CO2 breathing limits default Off. Oxygen is always required; CO2 still
    mixes and displaces oxygen. The switch can be changed during play.
@@ -230,15 +232,15 @@ Using it
    boiling point condenses, as in ONI. It is chosen per new colony.
    Advanced holds solver presets, technical controls, breathing thresholds,
    performance and saved presets. Numeric colony rules are fixed per colony.
-5. Nitrogen content and nitrogen starting air have been removed. An oxygen
-   shortfall for ten starting cycles is supplied as oxylite beside the pod.
+5. Nitrogen content and nitrogen starting air have been removed. New colonies
+   receive oxylite beside the pod for any ten-cycle oxygen shortfall.
    Build sustainable oxygen production.
 
 Saves
 - Older R&D saves are unsupported, including saves with removed nitrogen.
   Start a new colony. Incompatible saves are refused before loading.
-- A colony started with Mixed Atmospheres needs the mod to load. It cannot be
-  returned to ONI's own simulation.
+- Saves and autosaves made with Mixed Atmospheres active need the mod to load.
+  They cannot be converted back. Keep the original to return to ONI's physics.
 - If the mod cannot open a colony (for example after an update that changes
   something the colony depends on), it says why and leaves the save unchanged.
 

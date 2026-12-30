@@ -161,7 +161,7 @@ class PinnedWorldTests(unittest.TestCase):
         args.story_traits = args.mixing = None
         configuration = runner.colony_configuration(args, "name", None, 0)
         self.assertNotIn("StoryTraits", configuration); self.assertNotIn("Mixing", configuration)
-    def test_world_codes_are_base36_and_need_a_fresh_owned_colony(self):
+    def test_world_codes_are_base36_and_need_a_fresh_colony(self):
         self.assertEqual(runner.world_code("V9"), "V9")
         for bad in ("", "v9", "V-9", "0" * 17):
             with self.assertRaises(argparse.ArgumentTypeError): runner.world_code(bad)
@@ -173,6 +173,46 @@ class PinnedWorldTests(unittest.TestCase):
                  contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 runner.main()
             launch.assert_not_called()
+
+
+class VanillaImportCliTests(unittest.TestCase):
+    def test_each_dialog_choice_requires_its_own_evidence(self):
+        keep = {"Stage": "completed", "VanillaChoice": "keep"}
+        enable = dict(keep, VanillaChoice="enable")
+        owner = {"PipeSave": {"Active": True, "AuditClosed": True}}
+        self.assertTrue(runner.vanilla_choice_passed("keep", keep, None))
+        self.assertFalse(runner.vanilla_choice_passed("keep", keep, owner))
+        self.assertFalse(runner.vanilla_choice_passed("keep", enable, None))
+        self.assertTrue(runner.vanilla_choice_passed("enable", enable, owner))
+        for invalid in (None, {}, dict(owner, StartingAir={}), dict(owner, RestoredOwner={}),
+                        {"PipeSave": {"Active": True, "AuditClosed": False}}):
+            self.assertFalse(runner.vanilla_choice_passed("enable", enable, invalid))
+
+    def test_vanilla_fixture_and_explicit_import_choices(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            saved = root / "input.sav"
+            saved.write_bytes(b"fixture")
+            base = ["oni_headless.py", "--state", str(root / "state"), "run", "--package", str(root / "package")]
+            load = ["--mode", "colony-owner-load", "--load-save", str(saved)]
+            def request(options):
+                with mock.patch.object(sys, "argv", base + options), mock.patch.object(runner, "read_session", return_value={}), \
+                     mock.patch.object(runner, "locked_command", return_value=0) as launch:
+                    self.assertEqual(runner.main(), 0)
+                    parsed = launch.call_args.args[0]
+                    return runner.colony_configuration(parsed, "test", parsed.load_save, 0)
+            source = request(["--mode", "colony-vanilla", "--scenario", "vent-duty", "--save-colony", "--story-traits", "V9"])
+            self.assertTrue(source["SaveOnComplete"])
+            self.assertEqual(source["StoryTraits"], "V9")
+            self.assertNotIn("VanillaChoice", request(load))
+            for choice in ("keep", "enable"):
+                config = request(load + ["--vanilla-choice", choice, "--save-colony"])
+                self.assertEqual(config["VanillaChoice"], choice)
+                self.assertTrue(config["SaveOnComplete"])
+            for opts in (["--mode", "colony-owner"], load + ["--vanilla-load"], load + ["--reload-in-process"],
+                         load + ["--resave-before-resume"]):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    request(opts + ["--vanilla-choice", "enable"])
 
 
 class PausedOwnerResaveCliTests(unittest.TestCase):

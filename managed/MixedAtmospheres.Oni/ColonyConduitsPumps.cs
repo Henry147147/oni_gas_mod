@@ -86,7 +86,7 @@ namespace MixedAtmospheres.Oni
                 var prefab=KPrefabIDTracker.Get().GetInstance(record.Prefab);
                 var consumer=prefab==null?null:prefab.GetComponent<ElementConsumer>();var dispenser=prefab==null?null:prefab.GetComponent<ConduitDispenser>();
                 if(consumer==null||dispenser==null||consumer.storage==null)throw new System.IO.InvalidDataException($"Saved mixed pump {record.Prefab} is missing.");
-                if(consumer.storage.items.Count!=0)throw new System.IO.InvalidDataException("A restored mixed pump has native storage packets.");
+                if(ColonyMachinePorts.HasNativePacket(consumer.storage))throw new System.IO.InvalidDataException("A restored mixed pump has native storage packets.");
                 var flow=record.Phase==1?Game.Instance.gasConduitFlow:Game.Instance.liquidConduitFlow;
                 var state=new State(consumer,dispenser,-1,record.Cell,record.Phase,flow);
                 state.Buffers.AddRange(record.Buffers);foreach(var item in record.Pending){state.Pending.Add(item.Id,item.Mass);Requests.Add(item.Id,state);}
@@ -108,7 +108,10 @@ namespace MixedAtmospheres.Oni
             if((phase==1)!=(flow.conduitType==ConduitType.Gas)||!ColonyConduits.Owns(flow,cell))return false;
             if(!States.TryGetValue(consumer.storage,out var state))
             {
-                if(consumer.storage.items.Count!=0)throw new NotSupportedException("A mixed pump cannot silently adopt existing native storage packets.");
+                // While the original dispenser drains a saved packet through
+                // ColonyMachinePorts, claim the intake without taking more.
+                // A blocked pump can save and reload in this state.
+                if(ColonyMachinePorts.HasNativePacket(consumer.storage))return true;
                 state=new State(consumer,dispenser,handle,cell,phase,flow);States.Add(consumer.storage,state);ByOutlet.Add((flow,cell),state);MixtureInspection.SetConduitStorageReader(ColonyPipeVents.InspectStorage);
             }
             if(state.Handle==-1&&ReferenceEquals(state.Consumer,consumer))state.Handle=handle; // restored pumps adopt their new native handle
@@ -159,7 +162,7 @@ namespace MixedAtmospheres.Oni
                     finally{delivering=previous;writes=previousWrites;}
                     ++Notifications;
                 }
-                if(state.Storage.items.Count!=0)throw new InvalidOperationException("A native callback introduced a second pump inventory.");
+                if(ColonyMachinePorts.HasNativePacket(state.Storage))throw new InvalidOperationException("A native callback introduced a second pump inventory.");
             }
             Prune(state);
         }

@@ -268,8 +268,8 @@ def main() -> None:
         shutil.copy2(validator.resolve(), private_directory / "GameMonoFileProtocolValidation.dll")
     platform_name = "Windows x64" if rid == "win-x64" else "Linux"
     (output / "mod.yaml").write_text(mod_identity.mod_yaml(
-        f"Private base-game and Spaced Out! playtest build ({platform_name}). The mod's own solver runs every gas and "
-        "liquid of a new colony; existing saves keep ONI's simulation."), encoding="utf-8")
+        f"Private base-game and Spaced Out! playtest build ({platform_name}). Start a new colony or enable "
+        "mixed gases and liquids when loading an existing ONI save."), encoding="utf-8")
     (output / "mod_info.yaml").write_text(mod_identity.mod_info(mod_identity.version() + "-probe", args.oni_build), encoding="utf-8")
     # Development packages keep the reports and licensed-data exports the
     # harnesses read beside the mod; release packages never carry this file.
@@ -279,10 +279,10 @@ def main() -> None:
     (output / "README.txt").write_text(
         f"Mixed Atmospheres - private base-game and Spaced Out! playtest build ({platform_name})\n\n"
         f"Place this complete folder under ONI's mods/Dev folder as {mod_identity.DEV_FOLDER}, enable\n"
-        "Mixed Atmospheres in Mods and restart. Start a NEW base-game or Spaced Out! colony;\n"
-        "Spaced Out! can remain enabled. Every gas and liquid in its worlds belongs to the mod's solver.\n"
-        "Existing colonies and saves made without the mod keep ONI's own simulation; saves\n"
-        "made with it need the mod to load. Keep only one Mixed Atmospheres copy under mods:\n"
+        "Mixed Atmospheres in Mods and restart. Start a new colony or load an existing ONI save.\n"
+        "Choose Enable to start mixing fluids, or Keep ONI physics to leave the simulation alone.\n"
+        "Save under a new name. Saves and autosaves made with the mod active require it to load.\n"
+        "Keep only one Mixed Atmospheres copy under mods:\n"
         "a second copy refuses to run and names the folder to remove. Native libraries must remain under\n"
         "native/<platform>; the root DLLs are managed. This development package writes\n"
         "integration-probe.json and, at the main menu, game-contract-local beside the mod for\n"

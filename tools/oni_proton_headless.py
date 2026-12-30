@@ -253,6 +253,9 @@ def validate_arguments(args) -> None:
         raise ValueError("A load mode requires --load-save; other scenes cannot use it")
     if args.load_save and not args.load_save.is_file():
         raise ValueError("--load-save must name an existing completed colony save")
+    if isinstance(getattr(args, "vanilla_choice", None), str) and (args.mode != "colony-owner-load" or args.reload_in_process or
+            args.resave_before_resume or getattr(args, "scenario", None)):
+        raise ValueError("--vanilla-choice requires a standalone colony-owner-load of an ONI save")
     if args.resave_before_resume and args.mode not in ("native-load-domain", "colony-owner-load"):
         raise ValueError("--resave-before-resume requires native-load-domain or colony-owner-load")
     if args.reload_in_process and args.mode != "colony-owner-load" and (args.mode != "native-load-domain" or not args.resave_before_resume):
@@ -478,6 +481,7 @@ def playtest(args, state: Path, session: dict) -> int:
             "Seed": "147147", "ColonyName": "MA-Proton-" + run_id,
             "LoadSavePath": windows_path(load_fixture) if load_fixture else "",
             "SaveOnComplete": args.save_colony, "SaveBeforeResume": args.resave_before_resume,
+            **({"VanillaChoice": args.vanilla_choice} if isinstance(getattr(args, "vanilla_choice", None), str) else {}),
                 "VerifySaveIoRecovery": args.verify_save_io_recovery, "ReloadInProcess": args.reload_in_process,
                 **({"VerifyNaturalAutosave": True} if getattr(args,"verify_natural_autosave",False) is True else {}),
                 **({"VerifyPersistentActors": True} if getattr(args,"verify_persistent_actors",False) is True else {}),
@@ -586,7 +590,10 @@ def playtest(args, state: Path, session: dict) -> int:
         if code==0 and args.mode in OWNER_MODES + FORWARD_MODES and not common.native_observer_passed(manifest,observation,log):
             status,code="failed-native-observer",2
         owner_ok = args.mode in OWNER_MODES and colony_owner_passed(owner)
-        if code == 0 and args.mode in OWNER_MODES and not owner_ok:
+        choice = getattr(args, "vanilla_choice", None)
+        if code == 0 and isinstance(choice, str) and not common.vanilla_choice_passed(choice, report, owner):
+            status, code = "failed-vanilla-choice", 2
+        if code == 0 and args.mode in OWNER_MODES and choice != "keep" and not owner_ok:
             status, code = "failed-colony-owner-evidence", 2
         if code == 0 and capture_inputs:
             try:
@@ -778,6 +785,7 @@ def main() -> int:
     parser.add_argument("--settings-preset",type=Path,help="Explicit non-default colony settings control; staged preset JSON file")
     parser.add_argument("--settings-open",choices=("mods","0","1","2","3"),help="Open the actual settings UI through its existing validation hook")
     parser.add_argument("--load-save", type=Path)
+    parser.add_argument("--vanilla-choice", choices=("enable", "keep"), help="Exercise the import dialog on an ordinary ONI save")
     parser.add_argument("--extra-mod", type=Path, action="append", metavar="FOLDER",
                         help="Also install and enable this built mod folder after the package; repeatable")
     parser.add_argument("--rephysicalized-breathing-plants", action="store_true",
