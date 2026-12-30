@@ -68,6 +68,7 @@ Uploads so far:
 | 2026-12-28 12:23 | 1.16.5 | `4e12264` | User-authorized [Drecko and share sensor update](playtest-1.16.5.md#workshop-verification). The uploader and a separate public download verified every file. |
 | 2026-12-29 14:27 | 1.16.6 | `e83a3ea` | User-authorized [trace percentage correction](playtest-1.16.6.md#workshop-verification). The uploader and an independent download matched the tested package file for file. |
 | 2026-12-30 06:16 | 1.17.0 | `65cb388` | User-authorized [larger world support](playtest-1.17.0.md#workshop-verification). The uploader and a separate public download matched the tested package file for file. |
+| 2026-12-30 21:50 | 1.18.0 | `e2cb679` | User-authorized [existing colony support](playtest-1.18.0.md#workshop-verification). The uploader and a second public download matched the tested package file for file. |
 
 The first four were uploaded by the user with Klei's uploader; this project's
 record does not say how 1.12.2.3 and 1.13.3 were uploaded (1.13.3 went up

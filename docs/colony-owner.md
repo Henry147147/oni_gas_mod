@@ -26,7 +26,7 @@ play.
   may disable it or, when present, adds the development report). In an
   ordinary game only the owner routes native messages; the colony-owner
   scenes use the same routing plus their report counters.
-- **Existing ONI saves.** The development build recognizes a complete native
+- **Existing ONI saves.** Version 1.18.0 recognizes a complete native
   `SIMSAVE` v15 section and lets ONI load it normally. Once the game starts,
   **Enable** requests an import on the next completed native frame. The
   owner uses the live layout, cell masses, temperatures, germs, existing

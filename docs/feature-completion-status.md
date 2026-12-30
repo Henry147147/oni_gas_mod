@@ -1,8 +1,8 @@
 # Feature completion work
 
-**[Development build](colony-owner.md#activation-and-data-flow).** Players can enable Mixed Atmospheres when loading an existing ONI save. Imports use the live world and pipe contents and skip the starting oxylite. Save under a new name to keep a copy that runs without the mod.
+**[1.18.0 is live](playtest-1.18.0.md#workshop-verification).** Players can enable Mixed Atmospheres on an existing ONI save. Linux imported a nine-world colony, the Windows player under Proton restored it twice, and Moono kept a separate copy on ONI's simulation. A 1.17.0 colony also passed two reloads. Both public downloads matched `e2cb679`.
 
-**[1.17.0 is live](playtest-1.17.0.md#workshop-verification).** Mixed Atmospheres now accepts modded grids that fit ONI’s cell indices. The release passed Expanded Outer Worlds and a larger 1,150,464-cell test cluster. Linux, Windows under Proton and Moono restored the same simulation state. All 65 solver comparisons, 10 patch steps and 12 build and platform reloads passed.
+**[1.17.0 Workshop release](playtest-1.17.0.md#workshop-verification).** Mixed Atmospheres now accepts modded grids that fit ONI’s cell indices. The release passed Expanded Outer Worlds and a larger 1,150,464-cell test cluster. Linux, Windows under Proton and Moono restored the same simulation state. All 65 solver comparisons, 10 patch steps and 12 build and platform reloads passed.
 
 **[1.16.6 Workshop release](playtest-1.16.6.md#workshop-verification).** Both public downloads matched `e83a3ea`. Tile readouts show `<100%` when traces would otherwise make a mixture appear pure. All 24 patch steps and all 12 build and platform reload checks passed. Both players also reloaded 1.16.5 colonies with all five packs enabled.
 
