@@ -1,6 +1,8 @@
 # Feature completion work
 
-**[1.16.6 is live](playtest-1.16.6.md#workshop-verification).** Both public downloads matched `e83a3ea`. Tile readouts show `<100%` when traces would otherwise make a mixture appear pure. All 24 patch steps and all 12 build and platform reload checks passed. Both players also reloaded 1.16.5 colonies with all five packs enabled.
+**[1.17.0 is live](playtest-1.17.0.md#workshop-verification).** Mixed Atmospheres now accepts modded grids that fit ONI’s cell indices. The release passed Expanded Outer Worlds and a larger 1,150,464-cell test cluster. Linux, Windows under Proton and Moono restored the same simulation state. All 65 solver comparisons, 10 patch steps and 12 build and platform reloads passed.
+
+**[1.16.6 Workshop release](playtest-1.16.6.md#workshop-verification).** Both public downloads matched `e83a3ea`. Tile readouts show `<100%` when traces would otherwise make a mixture appear pure. All 24 patch steps and all 12 build and platform reload checks passed. Both players also reloaded 1.16.5 colonies with all five packs enabled.
 
 **[Regression audit after 1.16.5](adversarial-testing.md).** Development revision `d5ef0ac` passed 32/32 patch steps and 207/207 release steps, including 2,447 gameplay assertions on Linux, Windows under Proton and Moono. Six new scenarios test repeated changes to ranch air, breathing, sensors and filters. Both save fixtures now run after a cold start and again after returning to the menu.
 
